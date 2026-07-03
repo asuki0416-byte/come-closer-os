@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>COME CLOSER OS (standalone)</title>
+<style>
+  :root {
+    --abyss:#07070c; --panel:#0d0f1a; --panel2:#131629; --line:#232742;
+    --deep:#1b2a52; --deepblue:#2b4a8f; --ink:#e8e6f0; --dim:#8f93ad;
+    --blood:#c1121f; --ember:#e63946; --gold:#c9a86a;
+  }
+  * { box-sizing:border-box; margin:0; }
+  html { color-scheme:dark; }
+  body {
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink); min-height:100vh;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% -10%, rgba(43,74,143,.18), transparent),
+      radial-gradient(ellipse 60% 40% at 90% 110%, rgba(193,18,31,.08), transparent),
+      var(--abyss);
+  }
+  .serif { font-family:"Hiragino Mincho ProN","Yu Mincho",serif; letter-spacing:.08em; }
+  #app { display:flex; min-height:100vh; }
+  aside { width:230px; flex-shrink:0; border-right:1px solid var(--line); background:rgba(13,15,26,.85); position:sticky; top:0; height:100vh; display:flex; flex-direction:column; }
+  .brand { padding:22px 20px; border-bottom:1px solid var(--line); }
+  .brand .t { font-size:17px; letter-spacing:.2em; line-height:1.4; }
+  .brand .t em { color:var(--ember); font-style:normal; }
+  .brand .s { font-size:9px; color:var(--dim); margin-top:8px; letter-spacing:.15em; }
+  nav { flex:1; padding:14px 0; }
+  nav a { display:flex; justify-content:space-between; align-items:baseline; padding:10px 20px; color:var(--dim); text-decoration:none; font-size:14px; border-left:2px solid transparent; }
+  nav a:hover { color:var(--ink); background:rgba(19,22,41,.6); }
+  nav a.active { color:var(--ink); border-left-color:var(--ember); background:rgba(27,42,82,.25); }
+  nav a small { font-size:9px; opacity:.6; }
+  .foot { padding:14px 20px; border-top:1px solid var(--line); font-size:9px; color:var(--dim); line-height:1.7; }
+  main { flex:1; min-width:0; padding:32px; max-width:1200px; }
+  h1 { font-size:24px; font-weight:600; }
+  .sub { color:var(--dim); font-size:13px; margin-top:4px; }
+  .phead { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:22px; }
+  .card { background:linear-gradient(180deg, rgba(19,22,41,.9), rgba(13,15,26,.95)); border:1px solid var(--line); border-radius:12px; }
+  .card:hover { border-color:#34406e; }
+  .card.sel { border-color:rgba(230,57,70,.7); }
+  .grid2 { display:grid; grid-template-columns:1fr 1.2fr; gap:20px; align-items:start; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media (max-width:900px){ .grid2,.grid4,.grid3 { grid-template-columns:1fr; } aside{width:64px} .brand .s,.foot,nav a small,nav a span.en{display:none} }
+  .badge { display:inline-block; padding:2px 8px; border-radius:5px; font-size:11px; border:1px solid var(--line); color:var(--dim); white-space:nowrap; }
+  .b-採用,.b-進行中 { background:rgba(43,74,143,.3); color:#93b4f5; border-color:rgba(43,74,143,.6); }
+  .b-検討中,.b-中 { background:rgba(201,168,106,.1); color:var(--gold); border-color:rgba(201,168,106,.4); }
+  .b-保留,.b-未着手,.b-低 { background:rgba(143,147,173,.1); color:var(--dim); }
+  .b-没,.b-高 { background:rgba(193,18,31,.15); color:var(--ember); border-color:rgba(193,18,31,.5); }
+  .b-将来 { background:rgba(88,28,135,.3); color:#c4a7f5; border-color:rgba(126,58,242,.5); }
+  .b-完了 { background:rgba(6,78,59,.3); color:#6ee7b7; border-color:rgba(4,120,87,.5); }
+  .chip { display:inline-block; padding:2px 10px; border-radius:99px; font-size:11px; border:1px solid var(--deepblue); color:#93b4f5; cursor:pointer; background:none; margin:2px; }
+  .chip:hover { background:rgba(43,74,143,.3); }
+  .chip.dead { border-color:var(--line); color:var(--dim); cursor:default; }
+  .btn { padding:8px 16px; border-radius:8px; font-size:13px; cursor:pointer; border:1px solid var(--line); background:none; color:var(--dim); font-family:inherit; }
+  .btn:hover { color:var(--ink); }
+  .btn.primary { background:var(--blood); border-color:var(--blood); color:#fff; font-weight:500; }
+  .btn.primary:hover { background:var(--ember); }
+  .btn.danger { border-color:rgba(193,18,31,.4); color:var(--ember); }
+  .btn.danger:hover { background:rgba(193,18,31,.2); }
+  .btn.sm { padding:4px 10px; font-size:11px; }
+  input, textarea, select { width:100%; background:rgba(7,7,12,.6); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13px; color:var(--ink); font-family:inherit; }
+  input:focus, textarea:focus, select:focus { outline:none; border-color:var(--deepblue); }
+  textarea { min-height:80px; resize:vertical; }
+  label { display:block; font-size:11px; color:var(--dim); letter-spacing:.1em; margin:14px 0 4px; }
+  .field { margin-bottom:14px; }
+  .field .k { font-size:10px; color:var(--dim); letter-spacing:.15em; margin-bottom:4px; }
+  .field .v { font-size:13px; line-height:1.7; white-space:pre-wrap; }
+  .muted { color:var(--dim); }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.7); backdrop-filter:blur(3px); z-index:50; overflow-y:auto; padding:40px 16px; }
+  .modal { max-width:640px; margin:0 auto; padding:24px; }
+  .list-item { display:block; width:100%; text-align:left; padding:14px; cursor:pointer; background:linear-gradient(180deg, rgba(19,22,41,.9), rgba(13,15,26,.95)); border:1px solid var(--line); border-radius:12px; color:var(--ink); font-family:inherit; font-size:13px; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .stack > * + * { margin-top:10px; }
+  pre.export { padding:20px; font-size:11px; line-height:1.7; white-space:pre-wrap; max-height:60vh; overflow-y:auto; font-family:ui-monospace,monospace; }
+  .tag-note { font-size:10px; opacity:.6; }
+  .clamp2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  a.plain { color:inherit; text-decoration:none; }
+  a.plain:hover { color:#93b4f5; }
+  .stat { padding:16px; }
+  .stat .n { font-size:30px; }
+  .stat .l { font-size:10px; color:var(--dim); letter-spacing:.15em; margin-top:4px; }
+  .kanban-col { background:rgba(13,15,26,.5); border:1px solid var(--line); border-radius:12px; padding:12px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
