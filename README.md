@@ -3,7 +3,13 @@
 長編創作IP「COME CLOSER CREATIONS」の制作管理OS（MVP / Phase 1）。
 設定・キャラクター・物語・アイデア・タスクを一元管理する Single Source of Truth。
 
-## 起動方法
+## 一番かんたんな起動方法（インストール不要）
+
+`standalone/index.html` をダブルクリックしてブラウザで開くだけ。
+Node.js が無くても動く完全版（6ページ全部入り）。データは localStorage に保存され、
+React 版と同じ保存キーを共有しているので、後で React 版に移行してもデータは引き継がれる。
+
+## React 版の起動方法
 
 ```bash
 cd ~/Desktop/come-closer-os
