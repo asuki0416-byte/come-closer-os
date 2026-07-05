@@ -302,27 +302,35 @@ async function aiGenerate() {
       },
     };
 
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-5",
-        max_tokens: 4096,
-        system,
-        messages: [{ role: "user", content: user }],
-        output_config: { format: { type: "json_schema", schema } },
-      }),
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      throw new Error(`HTTP ${res.status}: ${t.slice(0, 300)}`);
+    let data;
+    if (typeof callClaude === "function") {
+      // advisor.js のモデルセレクター経由（コスパ自動選択・予算ガード・フォールバック・usage記録）
+      data = (await callClaude({
+        system, user, schema, taskTier: "light", purpose: "question-gen", maxTokens: 4096,
+      })).data;
+    } else {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        body: JSON.stringify({
+          model: "claude-sonnet-5",
+          max_tokens: 4096,
+          system,
+          messages: [{ role: "user", content: user }],
+          output_config: { format: { type: "json_schema", schema } },
+        }),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(`HTTP ${res.status}: ${t.slice(0, 300)}`);
+      }
+      data = await res.json();
     }
-    const data = await res.json();
     if (data.stop_reason === "refusal") throw new Error("リクエストが拒否されました。");
     const textBlock = (data.content || []).find((b) => b.type === "text");
     if (!textBlock) throw new Error("応答にテキストが含まれていません。");
@@ -330,7 +338,8 @@ async function aiGenerate() {
     state.aiProposals = (parsed.questions || []).slice(0, 5);
     if (!state.aiProposals.length) throw new Error("質問が生成されませんでした。");
   } catch (e) {
-    alert("質問生成に失敗しました: " + e.message);
+    if (e.budget) alert("当月のAPIコストが月間予算に達しているため停止しました（AI管理ページで予算を変更できます）。");
+    else alert("質問生成に失敗しました: " + e.message);
     state.aiProposals = null;
   }
   state.aiBusy = false;
