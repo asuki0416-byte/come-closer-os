@@ -453,7 +453,10 @@ function importJson(input) {
   r.onload = () => {
     try {
       const p = JSON.parse(String(r.result));
-      if (p.characters && p.story && p.ideas && p.tasks) { db = p; save(); render(); alert("インポートしました。"); }
+      if (p.characters && p.story && p.ideas && p.tasks) {
+        if (!confirm("現在の全データをインポート内容で上書きします。よろしいですか？")) return;
+        db = p; save(); render(); alert("インポートしました。");
+      }
       else alert("形式が不正です。characters / story / ideas / tasks を含むJSONを指定してください。");
     } catch (e) { alert("JSONの解析に失敗しました。"); }
   };
@@ -503,6 +506,7 @@ function render(keepScroll) {
         : page === "story" ? pageStory(focus)
         : page === "ideas" ? pageIdeas(focus)
         : page === "tasks" ? pageTasks(focus)
+        : (typeof EXT_PAGES !== "undefined" && EXT_PAGES[page]) ? EXT_PAGES[page](focus)
         : pageExport()}
     </main>`;
   if (keepScroll) window.scrollTo(0, sc);

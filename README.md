@@ -28,6 +28,22 @@ npm run dev   # http://localhost:5173 をブラウザで開く
 | Tasks | 3カラムのカンバン（未着手/進行中/完了）、優先度、締切 |
 | AI Export | 概要・キャラ設定・世界観・ストーリーBible・画像生成プロンプト・JSONを出力 |
 
+## AIインタビュー型ワールドビルディング（PWA / standalone 版）
+
+`docs/`（PWA）と `standalone/` に `canon.js` として実装。原則は **作者決裁主義**（AIも自動処理も正典を確定しない）・**5段階ステータス**（正式/仮/アイデア/未決/没。没は削除せずアーカイブ）・**トレーサビリティ**（全エントリに出典・履歴）・**矛盾は裁定するまで消えない**。
+
+| ページ | 内容 |
+|---|---|
+| Interview | 質問キューを優先度順に1問ずつ表示→回答をドラフトエントリ化→確定でDB保存。スキップ/後で/手動追加。回答は自動下書き保存 |
+| Intake | 自由記述→未整理ボックス→カテゴリ等を付けてエントリ化（1記述から複数分割可）。類似既存エントリへの追記取り込みで重複防止 |
+| Canon | 正典DB。カテゴリ×ステータス×全文検索、本文編集、ステータス変更（履歴自動記録）、過去版への復元、相互リンク、矛盾起票、BIBLE Markdown書き出し、seed.json読込 |
+| Conflicts | 未解決矛盾の一覧と並列比較。採用（他は没へ）/統合（新エントリ作成）/保留。裁定記録は解決後も閲覧可 |
+
+- **データ**: localStorage（`come-closer-os-db-v1` に `canon` / `questions` / `conflicts` / `intake` を追加）。PWA版はFirebase同期にもそのまま乗る。全データのJSONバックアップ/復元は AI Export ページ
+- **seed投入**: Canon ページの「seed.json読込」。形式サンプルは `docs/seed-questions.sample.json`（`questions` / `canon` / `conflicts` 配列、既存IDは上書きしない）
+- **AI質問生成（任意）**: Interview ページの「API設定」に Anthropic APIキーを入力すると、正典DBと未解決事項を元に次の質問を3〜5件提案（claude-sonnet-5）。キーはブラウザの localStorage のみに保存され、リポジトリ・サーバーには含まれない。提案は選択して採用（作者決裁）。キーなしでも全機能が動作する
+- React 版（src/）は Phase 1 のまま（保存キー共有のためデータ互換。React 版の「シードに初期化」は新コレクションも消えるので注意）
+
 ## データ管理
 
 - 初期データ: `src/data/*.json`（直接編集OK。編集後は AI Export →「シードに初期化」で反映）
