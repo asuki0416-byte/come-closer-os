@@ -1,10 +1,11 @@
 /* COME CLOSER OS — Service Worker */
-const CACHE = "cc-os-v2";
+const CACHE = "cc-os-v3";
 const ASSETS = [
   "./",
   "./index.html",
   "./app.js",
   "./canon.js",
+  "./advisor.js",
   "./data.js",
   "./manifest.json",
   "./icon-192.png",
