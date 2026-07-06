@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { seedDB, useStore } from "../store";
+import { migrateDB, useStore } from "../store";
 import { PageHeader } from "../components/ui";
 import type { DB } from "../types";
 
@@ -25,9 +25,22 @@ function md(db: DB, kind: ExportKind): string {
     )
     .join("\n\n");
 
+  const settingsBlock = db.world
+    .filter((w) => w.status !== "没")
+    .map((w) => `## ${w.name}（${w.category}／${w.status}）\n${w.summary}\n- ルール: ${w.rules || "—"}\n- 関連: ${w.related_items.join("、") || "—"}`)
+    .join("\n\n");
+
   const worldIdeas = db.ideas.filter((i) => ["世界観", "設定", "能力", "テーマ"].includes(i.category) && i.status !== "没");
-  const worldBlock = worldIdeas
-    .map((i) => `## ${i.title}（${i.category}／${i.status}）\n${i.description}\n- 判断理由: ${i.reason}\n- 関連: ${i.related_items.join("、") || "—"}`)
+  const worldBlock =
+    settingsBlock +
+    "\n\n# 関連アイデア（未昇格）\n\n" +
+    worldIdeas
+      .map((i) => `## ${i.title}（${i.category}／${i.status}）\n${i.description}\n- 判断理由: ${i.reason}\n- 関連: ${i.related_items.join("、") || "—"}`)
+      .join("\n\n");
+
+  const timelineBlock = db.timeline
+    .filter((e) => e.status !== "没")
+    .map((e) => `## ${e.title}（${e.era}／${e.when || "時期未設定"}）\n${e.description}\n- 関連キャラ: ${e.characters.join("、") || "—"}`)
     .join("\n\n");
 
   switch (kind) {
@@ -35,7 +48,7 @@ function md(db: DB, kind: ExportKind): string {
       return (
         header +
         line +
-        `## 作品概要\n- タイトル: COME CLOSER\n- 形式: 長編（将来的に小説・漫画・アニメ・映画・ゲーム・音楽・MV・グッズ展開を想定）\n- 中心テーマ: 忘却は救済か冒涜か → 「あなたにとっての愛の形は何か」\n- トーン: 現代ホラー×昭和的ホラーの融合。宗教的・夢・記憶・死の雰囲気。\n\n## 数値サマリー\n- キャラクター: ${db.characters.length}件\n- ストーリー項目: ${db.story.length}件\n- アイデア: ${db.ideas.length}件（採用 ${db.ideas.filter((i) => i.status === "採用").length} / 没 ${db.ideas.filter((i) => i.status === "没").length}）\n- タスク: ${db.tasks.length}件\n\n## 主要キャラクター（要約）\n\n` +
+        `## 作品概要\n- タイトル: COME CLOSER\n- 形式: 長編（将来的に小説・漫画・アニメ・映画・ゲーム・音楽・MV・グッズ展開を想定）\n- 中心テーマ: 忘却は救済か冒涜か → 「あなたにとっての愛の形は何か」\n- トーン: 現代ホラー×昭和的ホラーの融合。宗教的・夢・記憶・死の雰囲気。\n\n## 数値サマリー\n- キャラクター: ${db.characters.length}件\n- ストーリー項目: ${db.story.length}件\n- 世界設定: ${db.world.length}件\n- 時系列: ${db.timeline.length}件\n- アイデア: ${db.ideas.length}件（採用 ${db.ideas.filter((i) => i.status === "採用").length} / 没 ${db.ideas.filter((i) => i.status === "没").length}）\n- タスク: ${db.tasks.length}件\n\n## 主要キャラクター（要約）\n\n` +
         charBlock(false)
       );
     case "characters":
@@ -46,7 +59,7 @@ function md(db: DB, kind: ExportKind): string {
       return (
         header + line +
         `# ストーリーBible\n\n## テーマ\n忘却は救済か冒涜か → 「あなたにとっての愛の形は何か」\n\n## 構成（Save the Cat 15ビート準拠）\n\n` +
-        storyBlock + line + `# キャラクター\n\n` + charBlock(true) + line + `# 世界観・ルール\n\n` + worldBlock
+        storyBlock + line + `# 作中時系列\n\n` + timelineBlock + line + `# キャラクター\n\n` + charBlock(true) + line + `# 世界観・ルール\n\n` + worldBlock
       );
     case "prompts":
       return (
@@ -104,7 +117,7 @@ export default function AIExport() {
       try {
         const parsed = JSON.parse(String(reader.result));
         if (parsed.characters && parsed.story && parsed.ideas && parsed.tasks) {
-          replaceAll(parsed as DB);
+          replaceAll(migrateDB(parsed));
           alert("インポートしました。");
         } else {
           alert("形式が不正です。characters / story / ideas / tasks を含むJSONを指定してください。");

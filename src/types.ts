@@ -64,11 +64,40 @@ export interface Task {
   updated_at: string;
 }
 
+export interface WorldSetting {
+  id: string;
+  name: string;
+  category: string;
+  summary: string;
+  rules: string;
+  related_items: string[];
+  status: EntityStatus;
+  source: string;
+  notes: string;
+  updated_at: string;
+}
+
+export interface TimelineEvent {
+  id: string;
+  title: string;
+  era: string;
+  when: string;
+  description: string;
+  characters: string[];
+  related_items: string[];
+  status: EntityStatus;
+  source: string;
+  notes: string;
+  updated_at: string;
+}
+
 export interface DB {
   characters: Character[];
   story: StoryItem[];
   ideas: Idea[];
   tasks: Task[];
+  world: WorldSetting[];
+  timeline: TimelineEvent[];
 }
 
 export type Kind = keyof DB;

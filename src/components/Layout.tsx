@@ -4,6 +4,8 @@ const nav = [
   { to: "/", label: "Dashboard", jp: "全体状況", exact: true },
   { to: "/characters", label: "Characters", jp: "キャラクター" },
   { to: "/story", label: "Story", jp: "物語・章" },
+  { to: "/universe", label: "Universe", jp: "世界設定" },
+  { to: "/timeline", label: "Timeline", jp: "時系列" },
   { to: "/ideas", label: "Ideas", jp: "アイデア" },
   { to: "/tasks", label: "Tasks", jp: "タスク" },
   { to: "/export", label: "AI Export", jp: "AI 出力" },
@@ -44,9 +46,9 @@ export default function Layout() {
           ))}
         </nav>
         <div className="px-5 py-4 border-t border-line text-[10px] text-dim leading-relaxed">
-          Phase 1 (MVP)
+          Phase 2 (Universe / Timeline)
           <br />
-          Phase 2: Universe / Timeline / Design / Marketing
+          Next: Design / Marketing / Theme Graph
         </div>
       </aside>
       <main className="flex-1 min-w-0 px-8 py-8 max-w-6xl">

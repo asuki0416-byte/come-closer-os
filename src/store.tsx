@@ -10,6 +10,8 @@ import charactersSeed from "./data/characters.json";
 import storySeed from "./data/story.json";
 import ideasSeed from "./data/ideas.json";
 import tasksSeed from "./data/tasks.json";
+import worldSeed from "./data/world.json";
+import timelineSeed from "./data/timeline.json";
 
 const STORAGE_KEY = "come-closer-os-db-v1";
 
@@ -19,6 +21,17 @@ export function seedDB(): DB {
     story: storySeed as DB["story"],
     ideas: ideasSeed as DB["ideas"],
     tasks: tasksSeed as DB["tasks"],
+    world: worldSeed as DB["world"],
+    timeline: timelineSeed as DB["timeline"],
+  };
+}
+
+/** Phase 1 の保存データ（world / timeline 無し）をシードで補完する */
+export function migrateDB(parsed: any): DB {
+  return {
+    ...parsed,
+    world: Array.isArray(parsed.world) ? parsed.world : (worldSeed as DB["world"]),
+    timeline: Array.isArray(parsed.timeline) ? parsed.timeline : (timelineSeed as DB["timeline"]),
   };
 }
 
@@ -28,7 +41,7 @@ function loadDB(): DB {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed.characters && parsed.story && parsed.ideas && parsed.tasks) {
-        return parsed as DB;
+        return migrateDB(parsed);
       }
     }
   } catch (e) {
@@ -107,6 +120,10 @@ export function findLinkTarget(
   if (c) return { path: "/characters", id: c.id };
   const s = db.story.find((x) => x.title === name || x.title.includes(name));
   if (s) return { path: "/story", id: s.id };
+  const w = db.world.find((x) => x.name === name || x.name.includes(name));
+  if (w) return { path: "/universe", id: w.id };
+  const e = db.timeline.find((x) => x.title === name || x.title.includes(name));
+  if (e) return { path: "/timeline", id: e.id };
   const i = db.ideas.find((x) => x.title === name || x.title.includes(name));
   if (i) return { path: "/ideas", id: i.id };
   const t = db.tasks.find((x) => x.title === name || x.title.includes(name));
