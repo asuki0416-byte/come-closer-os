@@ -29,11 +29,34 @@ function ensureCanon() {
   db.questions = db.questions || [];
   db.conflicts = db.conflicts || [];
   db.intake = db.intake || [];
+  migrateRelated();
+}
+
+/* relatedIds v2: [{ id, label }] — 旧形式（文字列配列）は読み込み時に変換（label: null） */
+function migrateRelated() {
+  db.canon.forEach((e) => {
+    if (!Array.isArray(e.relatedIds)) { e.relatedIds = []; return; }
+    e.relatedIds = e.relatedIds.map((r) => {
+      if (typeof r === "string") return { id: r, label: null };
+      if (r && r.id) return { id: r.id, label: r.label || null };
+      return null;
+    }).filter(Boolean);
+  });
 }
 
 /* ---------- 共通ヘルパ ---------- */
 function nowISO() { return new Date().toISOString(); }
 function findCanon(id) { return db.canon.find((e) => e.id === id); }
+
+/** relatedIds の1要素からID（新旧両形式に耐性） */
+function relId(r) { return typeof r === "string" ? r : (r && r.id) || null; }
+/** エントリの関連先IDの配列 */
+function relIds(e) { return (e.relatedIds || []).map(relId).filter(Boolean); }
+/** e → otherId の関係ラベル（なければ null） */
+function relLabelOf(e, otherId) {
+  const r = (e.relatedIds || []).find((x) => relId(x) === otherId);
+  return (r && typeof r === "object" && r.label) || null;
+}
 
 /** 変更前の状態を履歴に積む（body/status を変更する直前に必ず呼ぶ） */
 function canonSnapshot(e, reason) {
@@ -553,8 +576,11 @@ function pageCanon(focus) {
 
 function canonDetail(sel) {
   const conflicts = unresolvedConflictsOf(sel.id);
-  const others = db.canon.filter((e) => e.id !== sel.id && !(sel.relatedIds || []).includes(e.id));
-  const related = (sel.relatedIds || []).map((id) => findCanon(id)).filter(Boolean);
+  const selRelIds = relIds(sel);
+  const others = db.canon.filter((e) => e.id !== sel.id && !selRelIds.includes(e.id));
+  const related = (sel.relatedIds || [])
+    .map((r) => ({ e: findCanon(relId(r)), label: (typeof r === "object" && r.label) || "" }))
+    .filter((x) => x.e);
   return `
     <div class="card" style="padding:22px">
       <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:12px;flex-wrap:wrap;gap:8px">
@@ -578,14 +604,15 @@ function canonDetail(sel) {
       ${field("出典", esc(srcLabel(sel)))}
       ${field("作成 / 更新", `${esc((sel.createdAt || "").slice(0, 16).replace("T", " "))} / ${esc((sel.updatedAt || "").slice(0, 16).replace("T", " "))}`)}
 
-      <div class="field"><div class="k">関連エントリ</div><div class="v">
-        ${related.map((r) => `<span class="chip" style="cursor:pointer" onclick="go('canon','${r.id}')">${esc(r.title)}</span><button class="btn sm" style="padding:1px 6px;font-size:10px" onclick="removeRelated('${sel.id}','${r.id}')">×</button>`).join(" ") || "—"}
+      <div class="field"><div class="k">関連エントリ <button class="chip" style="font-size:10px" onclick="go('relations')">関係図で見る</button></div><div class="v">
+        ${related.map(({ e: r, label }) => `<span class="chip" style="cursor:pointer" onclick="go('canon','${r.id}')">${esc(r.title)}${label ? `<span style="opacity:.65;font-size:10px"> ─ ${esc(label)}</span>` : ""}</span><button class="btn sm" style="padding:1px 6px;font-size:10px" onclick="removeRelated('${sel.id}','${r.id}')">×</button>`).join(" ") || "—"}
       </div></div>
       ${others.length ? `
       <details style="margin-bottom:14px">
         <summary class="muted" style="font-size:11px;cursor:pointer">関連エントリを追加</summary>
         <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
           <select id="relSel" style="max-width:240px">${others.map((o) => `<option value="${o.id}">${esc(o.title)}</option>`).join("")}</select>
+          <input id="relLabel" placeholder="関係ラベル（任意）例: 師弟・因縁" style="max-width:200px">
           <button class="btn sm" onclick="addRelated('${sel.id}')">相互リンク</button>
         </div>
       </details>` : ""}
@@ -668,19 +695,21 @@ function restoreVersion(id, idx) {
 function addRelated(id) {
   const e = findCanon(id);
   const selEl = document.getElementById("relSel");
+  const labEl = document.getElementById("relLabel");
   const other = selEl && findCanon(selEl.value);
   if (!e || !other) return;
+  const label = ((labEl && labEl.value) || "").trim() || null;
   e.relatedIds = e.relatedIds || [];
   other.relatedIds = other.relatedIds || [];
-  if (!e.relatedIds.includes(other.id)) e.relatedIds.push(other.id);
-  if (!other.relatedIds.includes(e.id)) other.relatedIds.push(e.id);
+  if (!relIds(e).includes(other.id)) e.relatedIds.push({ id: other.id, label });
+  if (!relIds(other).includes(e.id)) other.relatedIds.push({ id: e.id, label });
   save(); render();
 }
 
 function removeRelated(id, otherId) {
   const e = findCanon(id), other = findCanon(otherId);
-  if (e) e.relatedIds = (e.relatedIds || []).filter((x) => x !== otherId);
-  if (other) other.relatedIds = (other.relatedIds || []).filter((x) => x !== id);
+  if (e) e.relatedIds = (e.relatedIds || []).filter((x) => relId(x) !== otherId);
+  if (other) other.relatedIds = (other.relatedIds || []).filter((x) => relId(x) !== id);
   save(); render();
 }
 

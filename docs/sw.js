@@ -1,5 +1,5 @@
 /* COME CLOSER OS — Service Worker */
-const CACHE = "cc-os-v5";
+const CACHE = "cc-os-v6";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,9 @@ const ASSETS = [
   "./advisor.js",
   "./vault.js",
   "./habits.js",
+  "./cavern.js",
+  "./relations.js",
+  "./dive.js",
   "./data.js",
   "./manifest.json",
   "./icon-192.png",
