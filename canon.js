@@ -159,8 +159,12 @@ function pageInterview() {
         <button class="btn" onclick="setQuestionStatus('${q.id}','スキップ')">スキップ</button>
       </div>
     </div>` : `
-    <div class="card" style="padding:36px;text-align:center;margin-bottom:18px">
-      <span class="muted">未回答の質問はありません。seed.json の読み込み（Canon ページ）、手動追加、またはAI生成で質問を補充できます。</span>
+    <div class="card" style="padding:32px 20px;text-align:center;margin-bottom:18px">
+      <div class="muted" style="font-size:12px;line-height:2;margin-bottom:14px">未回答の質問はありません。次の問いを補充しましょう。</div>
+      <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+        ${localStorage.getItem(AI_KEY_STORAGE) ? `<button class="btn sm primary" onclick="aiGenerate()">AIで質問を生成</button>` : ""}
+        <button class="btn sm" onclick="addQuestion()">＋ 自分で質問を追加</button>
+      </div>
     </div>`}
 
     ${upcoming.length ? `
@@ -570,7 +574,15 @@ function pageCanon(focus) {
           </button>`;
         }).join("") || '<p class="muted">該当なし</p>'}
       </div>
-      <div>${sel ? canonDetail(sel) : '<div class="card" style="padding:40px;text-align:center"><span class="muted">エントリを選択すると詳細が表示されます</span></div>'}</div>
+      <div>${sel ? canonDetail(sel) : `<div class="card" style="padding:32px 20px;text-align:center">
+        ${db.canon.length === 0 ? `
+          <div class="muted" style="font-size:12px;line-height:2;margin-bottom:14px">正典はまだ白紙です。最初の一本を灯しましょう。</div>
+          <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+            <button class="btn sm primary" onclick="go('interview')">Interview で最初の質問に答える</button>
+            <button class="btn sm" onclick="go('intake')">Intake から書き溜める</button>
+          </div>`
+        : '<span class="muted">エントリを選択すると詳細が表示されます</span>'}
+      </div>`}</div>
     </div>`;
 }
 
@@ -996,5 +1008,137 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   }
 </style>`);
 
+/* ==================================================================
+   旧MVPデータ（characters / story / ideas）→ 正典エントリ 自動移行
+   - 蝋燭の洞窟（Phase 1）が既存の制作データで灯るようにする
+   - 元データは削除しない（Characters / Story / Ideas ページはそのまま動く）
+   - 決定的ID（can-mig-<旧ID>）で二重変換を構造的に防止 + フラグ管理
+   ================================================================== */
+const MIG_FLAG = "cc_migrated_to_canon_v1";
+const MIG_STATUS = { "採用": "正式", "検討中": "仮", "保留": "アイデア", "没": "没", "将来": "アイデア" };
+const MIG_IDEA_CAT = {
+  "テーマ": "00_PROJECT", "世界観": "01_WORLD", "設定": "01_WORLD", "能力": "04_RULES",
+  "キャラクター": "02_CHARACTERS", "ストーリー": "03_STORY", "演出": "06_DESIGN",
+  "販促": "05_MARKETING", "その他": "01_WORLD",
+};
+
+function migrateLegacyToCanon() {
+  ensureCanon();
+  let flagged = false;
+  try { flagged = !!localStorage.getItem(MIG_FLAG); } catch (e) { /* noop */ }
+  const legacyN = (db.characters || []).length + (db.story || []).length + (db.ideas || []).length;
+  if (!legacyN) return;
+  // フラグ済みでも、クラウド復元等で移行エントリが失われていれば再生成（決定的IDなので重複しない）
+  if (flagged && db.canon.some((e) => String(e.id).indexOf("can-mig-") === 0)) return;
+
+  const joinLines = (pairs) => pairs
+    .filter(([, v]) => v && String(v).trim() && String(v).trim() !== "—")
+    .map(([k, v]) => (k ? `${k}: ${v}` : String(v))).join("\n");
+  const created = [];
+  const push = (origId, entry, relNames) => {
+    const id = "can-mig-" + origId;
+    if (db.canon.some((e) => e.id === id)) return;
+    entry.id = id;
+    entry.archived = entry.status === "没";
+    entry.relatedIds = [];
+    entry.history = [];
+    db.canon.push(entry);
+    created.push({ e: entry, relNames: relNames || [] });
+  };
+
+  (db.characters || []).forEach((c) => push(c.id, {
+    category: "02_CHARACTERS",
+    title: c.name || "（無名）",
+    body: joinLines([["役割", c.role], ["年齢", c.age], ["外見", c.appearance], ["性格", c.personality],
+      ["口調", c.speech_style], ["能力", c.ability], ["トラウマ/過去", c.trauma], ["望み", c.desire],
+      ["恐れ", c.fear], ["テーマ", c.theme],
+      ["登場シーン", (c.scenes || []).join("、")], ["制作メモ", c.notes]]),
+    status: MIG_STATUS[c.status] || "仮",
+    tags: [],
+    sourceRefs: [{ type: "manual", label: `旧データ移行（キャラクター）${c.source ? " / " + c.source : ""}` }],
+    createdAt: c.updated_at || nowISO(), updatedAt: c.updated_at || nowISO(),
+  }, c.relationships));
+
+  (db.story || []).forEach((s) => push(s.id, {
+    category: "03_STORY",
+    title: s.title || "（無題）",
+    body: joinLines([["位置", [s.arc, s.chapter, s.scene].filter(Boolean).join("／")], ["概要", s.summary],
+      ["伏線", s.foreshadowing], ["回収予定", s.payoff], ["感情的な目的", s.emotional_purpose], ["制作メモ", s.notes]]),
+    status: MIG_STATUS[s.status] || "仮",
+    tags: [],
+    sourceRefs: [{ type: "manual", label: `旧データ移行（物語）${s.source ? " / " + s.source : ""}` }],
+    createdAt: s.updated_at || nowISO(), updatedAt: s.updated_at || nowISO(),
+  }, s.characters));
+
+  (db.ideas || []).forEach((i) => push(i.id, {
+    category: MIG_IDEA_CAT[i.category] || "01_WORLD",
+    title: i.title || "（無題）",
+    body: joinLines([[null, i.description], ["判断理由", i.reason]]),
+    status: MIG_STATUS[i.status] || "仮",
+    tags: [],
+    sourceRefs: [{ type: "manual", label: `旧データ移行（アイデア: ${i.category || "その他"}）${i.source ? " / " + i.source : ""}` }],
+    createdAt: i.updated_at || nowISO(), updatedAt: i.updated_at || nowISO(),
+  }, i.related_items));
+
+  if (created.length) {
+    // 旧データの名前参照（relationships / characters / related_items）を相互リンクへ継承
+    const findMig = (name) => {
+      if (!name) return null;
+      const exact = created.find(({ e }) => e.title === name);
+      if (exact) return exact.e;
+      const part = created.find(({ e }) =>
+        (e.title.length >= 2 && name.length >= 2) && (e.title.includes(name) || name.includes(e.title)));
+      return part ? part.e : null;
+    };
+    created.forEach(({ e, relNames }) => {
+      (relNames || []).forEach((name) => {
+        const other = findMig(name);
+        if (!other || other.id === e.id) return;
+        if (!relIds(e).includes(other.id)) e.relatedIds.push({ id: other.id, label: null });
+        if (!relIds(other).includes(e.id)) other.relatedIds.push({ id: e.id, label: null });
+      });
+    });
+    save();
+    setTimeout(() => {
+      if (typeof showToast === "function") showToast(`既存データ ${created.length}件を正典に移行し、蝋燭を灯しました`);
+    }, 1600);
+  }
+  try { localStorage.setItem(MIG_FLAG, "1"); } catch (e) { /* noop */ }
+}
+
+/* ==================================================================
+   seed 質問の初回自動投入（Interview のゼロ発進を防ぐ）
+   ================================================================== */
+const SEEDQ_FLAG = "cc_seed_loaded_v1";
+function autoSeedQuestions() {
+  try { if (localStorage.getItem(SEEDQ_FLAG)) return; } catch (e) { return; }
+  ensureCanon();
+  if (db.questions.length) { try { localStorage.setItem(SEEDQ_FLAG, "1"); } catch (e) { /* noop */ } return; }
+  fetch("./seed-questions.sample.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((p) => {
+      if (!p || !Array.isArray(p.questions) || !p.questions.length) return;
+      let n = 0;
+      p.questions.forEach((x) => {
+        if (!x || !x.text) return;
+        if (!x.id) x.id = newId("seed");
+        if (db.questions.some((y) => y.id === x.id)) return;
+        db.questions.push(Object.assign({
+          text: "", category: "01_WORLD", priority: "中", context: "",
+          status: "未回答", answerId: null, origin: "seed", createdAt: nowISO(),
+        }, x));
+        n++;
+      });
+      if (!n) return;
+      try { localStorage.setItem(SEEDQ_FLAG, "1"); } catch (e) { /* noop */ }
+      save();
+      render(true);
+      if (typeof showToast === "function") showToast(`最初の質問 ${n}件を読み込みました`);
+    })
+    .catch(() => { /* オフライン時は次回起動時に再試行 */ });
+}
+setTimeout(autoSeedQuestions, 900);
+
 ensureCanon();
+migrateLegacyToCanon();
 render();
