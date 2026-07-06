@@ -275,6 +275,17 @@ function editItem(kind, id) {
   openForm("編集", F[kind], item, (v) => { db[kind] = db[kind].map((x) => (x.id === id ? v : x)); });
 }
 
+/* ---------- シェル部品（アイコン・ドロワーナビ） ---------- */
+const FLAME_GLYPH = `<svg class="hflame" width="9" height="13" viewBox="0 0 9 13" aria-hidden="true" style="vertical-align:-1px"><path d="M4.5.6C4.9 2.8 8 4.4 8 7.6a3.5 3.5 0 1 1-7 0C1 5.5 2.6 4.5 3 3c.6 1 1.2 1.5 1.1 2.6C5.1 4.6 4.5 2.4 4.5.6Z" fill="#e8a54b"/></svg>`;
+const GEAR_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.6v2.8M12 18.6v2.8M2.6 12h2.8M18.6 12h2.8M5.3 5.3l2 2M16.7 16.7l2 2M18.7 5.3l-2 2M7.3 16.7l-2 2"/></svg>`;
+const NAV_ICON = `<svg width="18" height="14" viewBox="0 0 18 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M1 1h16M1 7h16M1 13h16"/></svg>`;
+
+function toggleNav() { document.body.classList.toggle("navopen"); }
+function closeNav() { document.body.classList.remove("navopen"); }
+function openSettingsSafe() {
+  if (typeof openWbSettings === "function") openWbSettings();
+}
+
 /* ---------- ページ描画 ---------- */
 
 function pageDashboard() {
@@ -296,22 +307,27 @@ function pageDashboard() {
       <a class="plain" href="#${x.page}/${x.id}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.title)}</a>
       <span style="margin-left:auto">${badge(x.status)}</span></div>`;
 
-  return `
-    <div class="phead"><div><h1 class="serif">Dashboard</h1><div class="sub">COME CLOSER CREATIONS — 制作状況の全体像</div></div></div>
-    <div class="grid4" style="margin-bottom:24px">
-      <div class="card stat"><div class="n serif" style="color:#93b4f5">${n("採用")}</div><div class="l">採用済み設定</div></div>
-      <div class="card stat"><div class="n serif" style="color:var(--gold)">${n("保留") + n("検討中")}</div><div class="l">検討中・保留</div></div>
-      <div class="card stat"><div class="n serif" style="color:var(--ember)">${n("没")}</div><div class="l">没案</div></div>
-      <div class="card stat"><div class="n serif" style="color:#c4a7f5">${n("将来")}</div><div class="l">将来使う案</div></div>
-    </div>
-    <div class="grid2" style="grid-template-columns:1fr 1fr">
-      <div class="card" style="padding:18px"><div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin-bottom:14px">最近更新した項目</div>${recent.map(li).join("")}</div>
-      <div class="card" style="padding:18px"><div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin-bottom:14px">優先タスク</div>
-        ${ptasks.map((t) => `<div class="row" style="margin-bottom:10px;font-size:13px">${badge(t.priority)}<a class="plain" href="#tasks/${t.id}">${esc(t.title)}</a><span class="muted" style="margin-left:auto;font-size:11px">${esc(t.due_date)}</span></div>`).join("") || '<span class="muted">なし</span>'}</div>
-      <div class="card" style="padding:18px"><div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin-bottom:14px">未決事項 <span style="color:var(--gold)">${undecided.length}</span></div>${undecided.map(li).join("")}</div>
-      <div class="card" style="padding:18px"><div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin-bottom:14px">矛盾・整合チェック候補 <span style="color:var(--ember)">${conflicts.length}</span></div>
-        ${conflicts.map((x) => `<div style="margin-bottom:10px;font-size:13px"><a class="plain" href="#${x.page}/${x.id}">${esc(x.title)}</a><div class="muted clamp2" style="font-size:11px;margin-top:2px">${esc(x.note)}</div></div>`).join("") || '<span class="muted">候補なし</span>'}</div>
+  /* ヒーロー（洞窟・ストリーク・今日の一問・AIアドバイザー）は各拡張ファイルが前置。
+     ここでは詳細情報を折り畳みで提供し、全体をモバイル2〜2.5画面以内に収める。 */
+  const acc = (title, count, body, open) => `
+    <details class="card acc"${open ? " open" : ""}>
+      <summary>${esc(title)}${count != null ? `<span class="acc-n">${count}</span>` : ""}</summary>
+      <div class="acc-body">${body}</div>
+    </details>`;
+  const stats = `<div class="stat-strip">
+      <div class="si"><div class="n serif" style="color:#93b4f5">${n("採用")}</div><div class="l">採用済み設定</div></div>
+      <div class="si"><div class="n serif" style="color:var(--gold)">${n("保留") + n("検討中")}</div><div class="l">検討中・保留</div></div>
+      <div class="si"><div class="n serif" style="color:var(--ember)">${n("没")}</div><div class="l">没案</div></div>
+      <div class="si"><div class="n serif" style="color:#c4a7f5">${n("将来")}</div><div class="l">将来使う案</div></div>
     </div>`;
+  return `
+    ${acc("統計サマリ", null, stats)}
+    ${acc("最近更新した項目", recent.length, recent.map(li).join("") || '<span class="muted">なし</span>')}
+    ${acc("優先タスク", ptasks.length,
+      ptasks.map((t) => `<div class="row" style="margin-bottom:10px;font-size:13px">${badge(t.priority)}<a class="plain" href="#tasks/${t.id}">${esc(t.title)}</a><span class="muted" style="margin-left:auto;font-size:11px">${esc(t.due_date)}</span></div>`).join("") || '<span class="muted">なし</span>')}
+    ${acc("未決事項", undecided.length, undecided.map(li).join("") || '<span class="muted">なし</span>')}
+    ${acc("矛盾・整合チェック候補", conflicts.length,
+      conflicts.map((x) => `<div style="margin-bottom:10px;font-size:13px"><a class="plain" href="#${x.page}/${x.id}">${esc(x.title)}</a><div class="muted clamp2" style="font-size:11px;margin-top:2px">${esc(x.note)}</div></div>`).join("") || '<span class="muted">候補なし</span>')}`;
 }
 
 function pageCharacters(focus) {
@@ -439,12 +455,10 @@ function pageIdeas(focus) {
     </div>`;
 }
 
-function moveTask(id, dir) {
-  const cols = ["未着手", "進行中", "完了"];
+function moveTaskTo(id, status) {
   const t = db.tasks.find((x) => x.id === id);
-  const i = cols.indexOf(t.status) + dir;
-  if (i < 0 || i >= cols.length) return;
-  t.status = cols[i]; stamp(t); save(); render();
+  if (!t || t.status === status) return;
+  t.status = status; stamp(t); save(); render(true);
 }
 
 function pageTasks(focus) {
@@ -469,8 +483,10 @@ function pageTasks(focus) {
                 <div class="row">${badge(t.priority)}${t.due_date ? `<span style="font-size:10px;color:${od ? "var(--ember)" : "var(--dim)"}">〆 ${esc(t.due_date)}${od ? " 期限超過" : ""}</span>` : ""}</div>
                 <div style="font-weight:600;margin-top:8px;line-height:1.4">${esc(t.title)}</div>
                 <div class="row" style="margin-top:10px">
-                  <button class="btn sm" ${col === "未着手" ? "disabled style='opacity:.3'" : ""} onclick="event.stopPropagation();moveTask('${t.id}',-1)">←</button>
-                  <button class="btn sm" ${col === "完了" ? "disabled style='opacity:.3'" : ""} onclick="event.stopPropagation();moveTask('${t.id}',1)">→</button>
+                  <select class="task-move" onclick="event.stopPropagation()"
+                    onchange="event.stopPropagation();moveTaskTo('${t.id}',this.value)">
+                    ${cols.map((c) => `<option ${c === col ? "selected" : ""}>${c}</option>`).join("")}
+                  </select>
                 </div></div>`;
             }).join("") || '<p class="muted" style="font-size:11px;padding:4px">なし</p>'}
           </div></div>`;
@@ -597,17 +613,25 @@ function pageExport() {
 function render(keepScroll) {
   const { page, focus } = parseHash();
   const sc = keepScroll ? window.scrollY : 0;
+  closeNav();
   document.getElementById("app").innerHTML = `
+    <div class="mhead">
+      <button class="mbtn" onclick="toggleNav()" aria-label="メニューを開く">${NAV_ICON}</button>
+      <span class="serif mtitle">${FLAME_GLYPH}COME CLOSER<em>&nbsp;OS</em></span>
+      <button class="mbtn gear" onclick="openSettingsSafe()" aria-label="設定">${GEAR_ICON}</button>
+    </div>
+    <div class="nav-bd" onclick="closeNav()"></div>
     <aside>
-      <div class="brand"><div class="t serif">COME<br>CLOSER<em> OS</em></div>
-        <div class="s">CREATIONS — SINGLE SOURCE OF TRUTH</div></div>
+      <div class="brand"><div class="t serif">COME<br>CLOSER<em> OS</em> ${FLAME_GLYPH}</div>
+        <div class="s">CREATIONS — SINGLE SOURCE OF TRUTH</div>
+        <button class="gearbtn" onclick="openSettingsSafe()" aria-label="設定">${GEAR_ICON}</button></div>
       <nav>
-        ${PAGES.map((p) => `<a href="#${p.hash}" class="${page === p.hash ? "active" : ""}"><span class="en">${p.label}</span><small>${p.jp}</small></a>`).join("")}
+        ${PAGES.map((p) => `<a href="#${p.hash}" onclick="closeNav()" class="${page === p.hash ? "active" : ""}"><span class="en">${p.label}</span><small>${p.jp}</small></a>`).join("")}
       </nav>
       <div class="sync-status" id="syncStatus"></div>
-      <div class="foot">PWA版（ホーム画面に追加可）<br>クラウド同期: AI Export ページ<br>Phase 2: Universe / Timeline / Design / Marketing</div>
+      <div class="foot">真光静会 内部端末 v1.0-beta<br>PWA版（ホーム画面に追加可）<br>クラウド同期: AI Export ページ</div>
     </aside>
-    <main>
+    <main class="${keepScroll ? "" : "pfade"}">
       ${page === "dashboard" ? pageDashboard()
         : page === "characters" ? pageCharacters(focus)
         : page === "story" ? pageStory(focus)
