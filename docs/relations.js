@@ -114,7 +114,11 @@ function pageRelations() {
         ? relGraphSVG(nodes, edges, deg)
         : `<div style="padding:48px 20px;text-align:center"><span class="muted" style="font-size:12px;line-height:2">
             ${total === 0
-              ? "正典エントリがまだありません。Interview か Intake から最初の一本を灯すと、ここに星図が生まれます。"
+              ? `Canon エントリが増えると、ここに関係の星図が生まれます。<br>
+                 <span class="row" style="justify-content:center;gap:10px;margin-top:12px;flex-wrap:wrap">
+                   <button class="btn sm primary" onclick="go('interview')">Interview で答える</button>
+                   <button class="btn sm" onclick="go('intake')">Intake で書き溜める</button>
+                 </span>`
               : "この条件では、つながりを持つエントリがありません。<br>Canon の詳細画面 →「関連エントリを追加」で相互リンク（ラベル付き）を張れます。"}
           </span></div>`}
     </div>
