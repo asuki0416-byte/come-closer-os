@@ -69,16 +69,48 @@ function streakBlock() {
                    : `<span style="color:var(--gold)">連続 ${cur} 日</span> — 今日はまだ灯していない`)
     : `灯は絶えても、蝋は残っている。また潜ればいい。`;
   return `
-    <div class="card" style="padding:14px 18px;margin-bottom:18px">
+    <div class="card" style="padding:10px 14px;margin-bottom:12px">
       <div class="row" style="flex-wrap:wrap;gap:10px">
         ${HOURGLASS_SVG}
-        <span style="font-size:13px">${line}</span>
-        <span class="muted" style="margin-left:auto;font-size:11px">最長 ${Math.max(wb.bestStreak, cur)} 日</span>
+        <span style="font-size:12px">${line}</span>
+        <span class="muted" style="margin-left:auto;font-size:10px">最長 ${Math.max(wb.bestStreak, cur)} 日</span>
       </div>
-      <details style="margin-top:10px">
-        <summary class="muted" style="font-size:11px;cursor:pointer">今月の灯（カレンダー）</summary>
+      <details style="margin-top:6px">
+        <summary class="muted" style="font-size:10px;cursor:pointer">今月の灯（カレンダー）</summary>
         <div style="margin-top:10px">${streakCalendarHTML()}</div>
       </details>
+    </div>`;
+}
+
+/* ---------- 今日の一問（ヒーローカード。1日1問を固定表示） ---------- */
+function dailyPickStable() {
+  ensureCanon();
+  const today = wbLocalDate();
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("cc-daily-pick") || "null"); } catch (e) { /* noop */ }
+  if (saved && saved.d === today) {
+    const q = db.questions.find((x) => x.id === saved.id && x.status === "未回答");
+    if (q) return q;
+  }
+  const q = pickDailyQ();
+  if (q) { try { localStorage.setItem("cc-daily-pick", JSON.stringify({ d: today, id: q.id })); } catch (e) { /* noop */ } }
+  return q;
+}
+
+function dailyHeroBlock() {
+  const q = dailyPickStable();
+  if (!q) return "";
+  return `
+    <div class="card" style="padding:12px 14px;margin-bottom:12px">
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <span class="serif" style="font-size:10px;letter-spacing:.25em;color:var(--gold)">今日の一問</span>
+        ${catBadge(q.category)} ${badge(q.priority || "中")}
+      </div>
+      <div class="serif" style="font-size:14px;line-height:1.7">${esc(q.text)}</div>
+      <div class="row" style="margin-top:10px;gap:10px">
+        <button class="btn sm primary" onclick="dailyAnswer('${q.id}')">答える</button>
+        <button class="btn sm" onclick="dailyAnother('${q.id}');render(true)">別の質問</button>
+      </div>
     </div>`;
 }
 
@@ -127,7 +159,8 @@ function dailyClose() { const m = document.getElementById("ccDaily"); if (m) m.r
 function dailyAnother(curId) {
   const q = pickDailyQ(curId);
   if (!q) { if (typeof showToast === "function") showToast("他に未回答の質問がありません"); return; }
-  showDailyModal(q);
+  try { localStorage.setItem("cc-daily-pick", JSON.stringify({ d: wbLocalDate(), id: q.id })); } catch (e) { /* noop */ }
+  if (document.getElementById("ccDaily")) showDailyModal(q); // モーダル経由のときだけモーダルを更新
 }
 function dailyAnswer(qid) {
   state.dailyQid = qid;
@@ -140,7 +173,7 @@ function dailyAnswer(qid) {
 function maybeShowDaily() {
   try {
     if (localStorage.getItem("cc-daily-shown") === wbLocalDate()) return;
-    const q = pickDailyQ();
+    const q = dailyPickStable(); // ヒーローカードと同じ質問を出す
     if (!q) return;
     localStorage.setItem("cc-daily-shown", wbLocalDate());
     showDailyModal(q);
@@ -223,7 +256,7 @@ function updateFabBadge() {
    ================================================================== */
 (function wrapDashboardForHabits() {
   const orig = window.pageDashboard;
-  window.pageDashboard = function () { return streakBlock() + orig(); };
+  window.pageDashboard = function () { return streakBlock() + dailyHeroBlock() + orig(); };
 })();
 
 (function wrapRenderForHabits() {
@@ -245,7 +278,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     background:var(--gold); color:#07070c; font-size:10px; font-weight:700; display:none;
     align-items:center; justify-content:center; padding:0 4px; }
   body.diving #ccFab { display:none; }
-  @media (max-width:900px) { #ccFab { bottom:calc(96px + env(safe-area-inset-bottom)); right:14px; } }
+  @media (max-width:900px) { #ccFab { bottom:calc(20px + env(safe-area-inset-bottom)); right:14px; } }
   .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; max-width:340px; }
   .cal-head { font-size:9px; color:var(--dim); text-align:center; letter-spacing:.1em; }
   .cal-cell { position:relative; height:30px; border-radius:6px; background:rgba(19,22,41,.5);
