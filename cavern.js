@@ -79,7 +79,7 @@ function v1GaugeHTML() {
   const p = v1Progress();
   const pc = (x) => Math.round(x * 100) + "%";
   return `
-    <div style="padding:12px 16px 14px;border-top:1px solid var(--line)">
+    <div style="padding:9px 14px 11px;border-top:1px solid var(--line)">
       <div class="row" style="font-size:11px;margin-bottom:6px">
         <span class="serif" style="letter-spacing:.15em;color:var(--dim)">BIBLE v1.0 までの距離</span>
         <span style="margin-left:auto;color:var(--gold)" class="serif">${p.pct}%</span>
@@ -159,8 +159,8 @@ function caveBlock() {
     + `radial-gradient(ellipse 110% 90% at 50% -10%, rgba(27,42,82,.22), transparent), #050409`;
 
   return `
-    <div class="card" style="margin-bottom:18px;overflow:hidden">
-      <div class="row" style="padding:14px 16px 0;flex-wrap:wrap;gap:8px">
+    <div class="card" style="margin-bottom:12px;overflow:hidden">
+      <div class="row" style="padding:12px 14px 0;flex-wrap:wrap;gap:8px">
         <span class="serif" style="font-size:12px;letter-spacing:.2em;color:var(--dim)">蝋燭の洞窟</span>
         <span class="muted" style="font-size:10px">正式${cnt["正式"]} ・ 仮${cnt["仮"]} ・ 未点火${cnt["アイデア"]} ・ 煙${cnt["未決"]}${outside ? ` ／ 洞窟の外 ${outside}` : ""}</span>
         <span style="margin-left:auto"></span>
@@ -168,8 +168,9 @@ function caveBlock() {
         <button class="btn sm" onclick="openWbSettings()">設定</button>
       </div>
       <div class="cave${fxAllowed() ? "" : " fx-off"}" style="background:${bg}">
-        ${candles || '<span class="muted" style="font-size:12px;align-self:center;margin:24px auto">まだ蝋燭がない。Interview か Intake から最初の一本を灯しに行こう。</span>'}
-        ${entries.length > CAVE_MAX ? `<span class="muted" style="font-size:10px;align-self:flex-end">…他 ${entries.length - CAVE_MAX} 本</span>` : ""}
+        ${candles || `<span class="muted" style="font-size:12px;align-self:center;margin:20px auto;text-align:center">まだ蝋燭がない。
+          <button class="chip" onclick="go('interview')">Interview</button> か <button class="chip" onclick="go('intake')">Intake</button> から最初の一本を灯しに行こう。</span>`}
+        ${entries.length > CAVE_MAX ? `<span class="muted" style="font-size:10px;align-self:flex-end;flex-shrink:0">…他 ${entries.length - CAVE_MAX} 本</span>` : ""}
       </div>
       ${v1GaugeHTML()}
     </div>`;
@@ -277,9 +278,14 @@ function compareAndFire(prev, cur) {
 })();
 
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .cave { display:flex; align-items:flex-end; flex-wrap:wrap; gap:20px 3px;
-    padding:30px 16px 12px; min-height:120px; margin-top:12px;
+  .cave { display:flex; align-items:flex-end; flex-wrap:wrap; gap:18px 3px;
+    padding:26px 14px 10px; min-height:96px; margin-top:10px;
     border-top:1px solid rgba(35,39,66,.6); }
+  @media (max-width:900px) {
+    /* モバイルは横スクロール帯にして、ヒーローを1画面以内に収める */
+    .cave { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;
+      gap:0 4px; padding:24px 12px 10px; min-height:88px; }
+  }
   .candle { position:relative; width:10px; border:none; padding:0; cursor:pointer; flex-shrink:0;
     background:linear-gradient(180deg, #b9b2a2, #6e695e 80%, #55514a);
     border-radius:3px 3px 2px 2px; align-self:flex-end;

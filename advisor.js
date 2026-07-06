@@ -457,10 +457,20 @@ function advisorDashboardBlock() {
   const budget = Number(ai.settings.budgetUSD) || 0;
   const sel = key ? selectModel("light") : null;
 
-  let card = "";
+  /* APIキー未設定時は1行のミニカードのみ（Dashboardを圧迫しない） */
   if (!key) {
-    card = `<p class="muted" style="font-size:12px">AIアドバイザーを使うには Interview ページの「API設定」でAPIキーを設定してください。キーがなくても他の機能はすべて使えます。</p>`;
-  } else if (state.advisorBusy) {
+    return `
+    <div class="card" style="padding:10px 14px;margin-bottom:12px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <span class="k serif" style="font-size:11px;color:var(--dim);letter-spacing:.15em">AI アドバイザー</span>
+        <span class="muted" style="font-size:10px">APIキー未設定（なくても全機能が使えます）</span>
+        <a class="plain" href="#ai" style="margin-left:auto;font-size:11px;color:#93b4f5">AI管理へ →</a>
+      </div>
+    </div>`;
+  }
+
+  let card = "";
+  if (state.advisorBusy) {
     card = `<p class="muted" style="font-size:12px">アドバイスを生成中…</p>`;
   } else if (latest) {
     card = `
@@ -479,17 +489,20 @@ function advisorDashboardBlock() {
     card = `<button class="btn primary" onclick="advisorAsk()">アドバイスを求める</button>`;
   }
 
+  /* キー設定済み: 折り畳みカード（未読アドバイスがある時だけ開いた状態で出す） */
+  const open = state.advisorBusy || (latest && !latest.read);
   return `
-    <div class="card" style="padding:18px;margin-bottom:18px">
-      <div class="row" style="margin-bottom:10px">
-        <span class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em">AI アドバイザー — 次にやるべきこと</span>
-        <a class="plain" href="#ai" style="margin-left:auto;font-size:10px;color:var(--dim)">AI管理 →</a>
+    <details class="card acc"${open ? " open" : ""}>
+      <summary>AI アドバイザー — 次にやるべきこと${latest && !latest.read ? '<span class="acc-n">未読</span>' : ""}</summary>
+      <div class="acc-body">
+        ${card}
+        <div class="muted" style="font-size:10px;margin-top:12px;border-top:1px solid var(--line);padding-top:8px">
+          使用モデル: <span style="color:var(--gold)">${sel.chain.length ? esc(sel.chain[0].id) : "—"}</span>（${esc(sel.reason)}）
+          ／ 当月コスト: ${fmtUSD(cost.total)}${budget ? ` / 予算 $${budget}` : ""} ・ ${cost.calls}回
+          <a class="plain" href="#ai" style="color:#93b4f5">／ AI管理 →</a>
+        </div>
       </div>
-      ${card}
-      ${key ? `<div class="muted" style="font-size:10px;margin-top:12px;border-top:1px solid var(--line);padding-top:8px">
-        使用モデル: <span style="color:var(--gold)">${sel.chain.length ? esc(sel.chain[0].id) : "—"}</span>（${esc(sel.reason)}）
-        ／ 当月コスト: ${fmtUSD(cost.total)}${budget ? ` / 予算 $${budget}` : ""} ・ ${cost.calls}回</div>` : ""}
-    </div>`;
+    </details>`;
 }
 
 /* ---------- AI管理ページ ---------- */
