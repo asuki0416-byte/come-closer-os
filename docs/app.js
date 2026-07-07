@@ -138,6 +138,19 @@ function parseHash() {
 }
 function go(page, focus) { location.hash = focus ? `${page}/${focus}` : page; }
 
+/* ---------- ビューポート（モバイルの list⇄detail スタック遷移用） ---------- */
+function isMobileView() {
+  try { return window.matchMedia("(max-width: 900px)").matches; } catch (e) { return false; }
+}
+(function watchViewport() {
+  try {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const onChange = () => render(true);
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  } catch (e) { /* noop */ }
+})();
+
 /* ---------- つながり検索 ---------- */
 function findLink(name) {
   let x = db.characters.find((c) => c.name === name || c.name.includes(name));
@@ -326,13 +339,34 @@ function pageDashboard() {
     ${acc("優先タスク", ptasks.length,
       ptasks.map((t) => `<div class="row" style="margin-bottom:10px;font-size:13px">${badge(t.priority)}<a class="plain" href="#tasks/${t.id}">${esc(t.title)}</a><span class="muted" style="margin-left:auto;font-size:11px">${esc(t.due_date)}</span></div>`).join("") || '<span class="muted">なし</span>')}
     ${acc("未決事項", undecided.length, undecided.map(li).join("") || '<span class="muted">なし</span>')}
-    ${acc("矛盾・整合チェック候補", conflicts.length,
-      conflicts.map((x) => `<div style="margin-bottom:10px;font-size:13px"><a class="plain" href="#${x.page}/${x.id}">${esc(x.title)}</a><div class="muted clamp2" style="font-size:11px;margin-top:2px">${esc(x.note)}</div></div>`).join("") || '<span class="muted">候補なし</span>')}`;
+    ${(() => {
+      const openCfl = (db.conflicts || []).filter((c) => c.status === "未解決");
+      const body = `
+        ${openCfl.length ? `<div style="margin-bottom:10px;font-size:12px">
+          <span class="badge b-未解決">未解決の矛盾 ${openCfl.length}</span>
+          ${openCfl.slice(0, 5).map((c) => `<div style="margin-top:8px"><a class="plain" href="#conflicts/${c.id}">${esc(c.title)}</a></div>`).join("")}
+        </div>` : ""}
+        ${conflicts.map((x) => `<div style="margin-bottom:10px;font-size:13px"><a class="plain" href="#${x.page}/${x.id}">${esc(x.title)}</a><div class="muted clamp2" style="font-size:11px;margin-top:2px">${esc(x.note)}</div></div>`).join("")
+          || (openCfl.length ? "" : '<span class="muted">候補なし</span>')}
+        <div style="margin-top:6px"><a class="plain" href="#conflicts" style="font-size:11px;color:#93b4f5">Conflicts ページで裁定・正式登録 →</a></div>`;
+      return acc("矛盾・整合チェック候補", conflicts.length + openCfl.length, body);
+    })()}`;
 }
 
 function pageCharacters(focus) {
   const sel = db.characters.find((c) => c.id === focus);
   const list = db.characters.filter((c) => !state.q || [c.name, c.role, c.theme, c.notes, c.ability].join(" ").includes(state.q));
+  if (db.characters.length === 0) {
+    return `
+    <div class="phead"><div><h1 class="serif">Characters</h1><div class="sub">登場人物・存在 0件</div></div>
+      <button class="btn primary" onclick="addNew('characters')">＋ キャラクター追加</button></div>
+    <div class="card" style="padding:32px 20px;text-align:center">
+      <div class="muted" style="font-size:12px;line-height:2;margin-bottom:14px">
+        まだ誰もいない。最初の一人を招き入れましょう。<br>
+        典型的なキャラクター例：主人公・ヒロイン・敵対者。</div>
+      <button class="btn sm primary" onclick="addNew('characters')">＋ キャラクター追加</button>
+    </div>`;
+  }
   return `
     <div class="phead"><div><h1 class="serif">Characters</h1><div class="sub">登場人物・存在 ${db.characters.length}件</div></div>
       <button class="btn primary" onclick="addNew('characters')">＋ キャラクター追加</button></div>
@@ -366,7 +400,7 @@ function pageCharacters(focus) {
           ${field("登場シーン", chips(sel.scenes))}
           ${field("関連画像", esc(sel.images.join(" / ")) || "未登録")}
           ${field("出典", esc(sel.source))}${field("制作メモ", esc(sel.notes))}
-        </div>` : '<div class="card" style="padding:40px;text-align:center" class="muted"><span class="muted">左の一覧からキャラクターを選択</span></div>'}
+        </div>` : (isMobileView() ? "" : '<div class="card" style="padding:40px;text-align:center"><span class="muted">左の一覧からキャラクターを選択</span></div>')}
       </div>
     </div>`;
 }
@@ -412,7 +446,7 @@ function pageStory(focus) {
           ${field("感情的な目的（感情曲線）", esc(sel.emotional_purpose))}
           ${field("関連キャラクター", chips(sel.characters))}
           ${field("出典", esc(sel.source))}${field("制作メモ", esc(sel.notes))}
-        </div>` : '<div class="card" style="padding:40px;text-align:center"><span class="muted">左の一覧から章・シーンを選択</span></div>'}
+        </div>` : (isMobileView() ? "" : '<div class="card" style="padding:40px;text-align:center"><span class="muted">左の一覧から章・シーンを選択</span></div>')}
       </div>
     </div>`;
 }
@@ -423,25 +457,10 @@ function pageIdeas(focus) {
   const list = db.ideas.filter((i) =>
     (state.tab === "すべて" || i.status === state.tab) &&
     (!state.q || [i.title, i.description, i.category, i.reason].join(" ").includes(state.q)));
-  return `
-    <div class="phead"><div><h1 class="serif">Ideas</h1><div class="sub">採用 / 検討中 / 保留 / 没 / 将来 — 全${db.ideas.length}件</div></div>
-      <button class="btn primary" onclick="addNew('ideas')">＋ アイデア追加</button></div>
-    <div class="row" style="flex-wrap:wrap;margin-bottom:16px;gap:8px">
-      ${tabs.map((t) => `<button class="chip ${state.tab === t ? "" : "dead"}" style="cursor:pointer${state.tab === t ? ";border-color:var(--ember);color:var(--ink);background:rgba(193,18,31,.2)" : ""}" onclick="state.tab='${t}';render(true)">${t} ${t === "すべて" ? db.ideas.length : db.ideas.filter((i) => i.status === t).length}</button>`).join("")}
-      <input style="max-width:220px;margin-left:auto" placeholder="検索…" value="${esc(state.q)}" oninput="state.q=this.value;render(true)">
-    </div>
-    <div class="grid2" style="grid-template-columns:1.2fr 1fr">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        ${list.map((i) => `
-          <button class="list-item ${sel && sel.id === i.id ? "sel" : ""}" onclick="go('ideas','${i.id}')">
-            <div class="row" style="margin-bottom:8px"><span class="badge">${esc(i.category)}</span><span style="margin-left:auto">${badge(i.status)}</span></div>
-            <div style="font-weight:600;line-height:1.4">${esc(i.title)}</div>
-            <div class="muted clamp2" style="font-size:11px;margin-top:6px">${esc(i.description)}</div>
-          </button>`).join("") || '<p class="muted">該当なし</p>'}
-      </div>
-      <div>${sel ? `
+
+  const detail = sel ? `
         <div class="card" style="padding:22px">
-          <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:16px">
+          <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:16px;flex-wrap:wrap;gap:8px">
             <div><div style="font-size:11px;color:var(--gold);letter-spacing:.1em">${esc(sel.category)}</div>
               <h2 class="serif" style="font-size:17px;margin-top:6px">${esc(sel.title)}</h2></div>
             <div class="row">${badge(sel.status)}
@@ -450,9 +469,47 @@ function pageIdeas(focus) {
           </div>
           ${field("内容", esc(sel.description))}${field("判断理由", esc(sel.reason))}
           ${field("関連項目", chips(sel.related_items))}${field("出典", esc(sel.source))}
-        </div>` : '<div class="card" style="padding:40px;text-align:center"><span class="muted">アイデアを選択すると詳細が表示されます</span></div>'}
-      </div>
-    </div>`;
+        </div>` : "";
+
+  /* モバイル: 選択時は詳細のみのスタック遷移（#ideas に戻る） */
+  if (isMobileView() && sel) {
+    return `
+    <div class="phead"><div>
+      <a class="plain muted" href="#ideas" style="font-size:12px">← アイデア一覧へ</a>
+      <h1 class="serif" style="margin-top:6px;font-size:18px">Ideas</h1></div></div>
+    ${detail}`;
+  }
+
+  const zero = db.ideas.length === 0 ? `
+      <div class="card" style="padding:32px 20px;text-align:center">
+        <div class="muted" style="font-size:12px;line-height:2;margin-bottom:14px">
+          アイデアはまだありません。Intake に書き溜めた内容が、整理の中でアイデアとして分類されます。</div>
+        <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+          <button class="btn sm primary" onclick="addNew('ideas')">＋ アイデア追加</button>
+          <button class="btn sm" onclick="go('intake')">Intake で書き溜める</button>
+        </div>
+      </div>` : "";
+
+  const listHtml = `
+      <div class="idea-grid">
+        ${list.map((i) => `
+          <button class="list-item ${sel && sel.id === i.id ? "sel" : ""}" onclick="go('ideas','${i.id}')">
+            <div class="row" style="margin-bottom:8px"><span class="badge">${esc(i.category)}</span><span style="margin-left:auto">${badge(i.status)}</span></div>
+            <div style="font-weight:600;line-height:1.4">${esc(i.title)}</div>
+            <div class="muted clamp2" style="font-size:11px;margin-top:6px">${esc(i.description)}</div>
+          </button>`).join("") || '<p class="muted">該当なし</p>'}
+      </div>`;
+
+  return `
+    <div class="phead"><div><h1 class="serif">Ideas</h1><div class="sub">採用 / 検討中 / 保留 / 没 / 将来 — 全${db.ideas.length}件</div></div>
+      <button class="btn primary" onclick="addNew('ideas')">＋ アイデア追加</button></div>
+    <div class="row" style="flex-wrap:wrap;margin-bottom:16px;gap:8px">
+      ${tabs.map((t) => `<button class="chip ${state.tab === t ? "" : "dead"}" style="cursor:pointer${state.tab === t ? ";border-color:var(--ember);color:var(--ink);background:rgba(193,18,31,.2)" : ""}" onclick="state.tab='${t}';render(true)">${t} ${t === "すべて" ? db.ideas.length : db.ideas.filter((i) => i.status === t).length}</button>`).join("")}
+      <input style="max-width:220px;margin-left:auto" placeholder="検索…" value="${esc(state.q)}" oninput="state.q=this.value;render(true)">
+    </div>
+    ${zero || (sel
+      ? `<div class="grid2" style="grid-template-columns:1.2fr 1fr"><div>${listHtml}</div><div>${detail}</div></div>`
+      : listHtml)}`;
 }
 
 function moveTaskTo(id, status) {
@@ -460,6 +517,9 @@ function moveTaskTo(id, status) {
   if (!t || t.status === status) return;
   t.status = status; stamp(t); save(); render(true);
 }
+
+/* 真光静会端末のカンバン呼称（データ上のステータス値は従来のまま） */
+const KANBAN_JP = { "未着手": "未召集", "進行中": "潜行中", "完了": "帰還" };
 
 function pageTasks(focus) {
   const sel = db.tasks.find((t) => t.id === focus);
@@ -474,7 +534,7 @@ function pageTasks(focus) {
           .sort((a, b) => "高中低".indexOf(a.priority) - "高中低".indexOf(b.priority));
         return `<div class="kanban-col">
           <div class="row" style="justify-content:space-between;padding:0 4px;margin-bottom:10px">
-            <span class="serif" style="font-size:12px;letter-spacing:.15em;color:var(--dim)">${col}</span>
+            <span class="serif" style="font-size:12px;letter-spacing:.15em;color:var(--dim)">${KANBAN_JP[col] || col}<small style="font-size:9px;letter-spacing:.05em;opacity:.55;margin-left:5px">${col}</small></span>
             <span class="muted" style="font-size:11px">${items.length}</span></div>
           <div class="stack">
             ${items.map((t) => {
@@ -485,7 +545,7 @@ function pageTasks(focus) {
                 <div class="row" style="margin-top:10px">
                   <select class="task-move" onclick="event.stopPropagation()"
                     onchange="event.stopPropagation();moveTaskTo('${t.id}',this.value)">
-                    ${cols.map((c) => `<option ${c === col ? "selected" : ""}>${c}</option>`).join("")}
+                    ${cols.map((c) => `<option value="${c}" ${c === col ? "selected" : ""}>${KANBAN_JP[c] || c}</option>`).join("")}
                   </select>
                 </div></div>`;
             }).join("") || '<p class="muted" style="font-size:11px;padding:4px">なし</p>'}
@@ -610,6 +670,14 @@ function pageExport() {
 }
 
 /* ---------- シェル ---------- */
+function brandSubline() {
+  /* 飾り文言の代わりに v1.0 メーターを常設（cavern.js 読込前は従来文言） */
+  if (typeof v1Progress === "function") {
+    try { return `BIBLE v1.0 まで — ${v1Progress().pct}%`; } catch (e) { /* fall through */ }
+  }
+  return "CREATIONS — SINGLE SOURCE OF TRUTH";
+}
+
 function render(keepScroll) {
   const { page, focus } = parseHash();
   const sc = keepScroll ? window.scrollY : 0;
@@ -623,7 +691,7 @@ function render(keepScroll) {
     <div class="nav-bd" onclick="closeNav()"></div>
     <aside>
       <div class="brand"><div class="t serif">COME<br>CLOSER<em> OS</em> ${FLAME_GLYPH}</div>
-        <div class="s">CREATIONS — SINGLE SOURCE OF TRUTH</div>
+        <div class="s">${esc(brandSubline())}</div>
         <button class="gearbtn" onclick="openSettingsSafe()" aria-label="設定">${GEAR_ICON}</button></div>
       <nav>
         ${PAGES.map((p) => `<a href="#${p.hash}" onclick="closeNav()" class="${page === p.hash ? "active" : ""}"><span class="en">${p.label}</span><small>${p.jp}</small></a>`).join("")}
@@ -643,7 +711,11 @@ function render(keepScroll) {
   if (keepScroll) window.scrollTo(0, sc);
 }
 
-window.addEventListener("hashchange", () => render());
+window.addEventListener("hashchange", () => {
+  /* ページ遷移時、居座り系オーバーレイは自動 dismiss（今日の一問の旧モーダル・画像ビューア） */
+  ["ccDaily", "imgViewer"].forEach((id) => { const el = document.getElementById(id); if (el) el.remove(); });
+  render();
+});
 document.addEventListener("visibilitychange", () => { if (!document.hidden) syncFromCloud(); });
 window.addEventListener("online", () => syncFromCloud());
 render();

@@ -529,6 +529,18 @@ function deleteIntake(itemId) {
    3. 正典データベースビュー
    ================================================================== */
 
+function canonListItem(e, selId) {
+  const cfl = unresolvedConflictsOf(e.id).length;
+  return `
+    <button class="list-item ${selId === e.id ? "sel card" : ""}" onclick="go('canon','${e.id}')">
+      <div class="row" style="flex-wrap:wrap;margin-bottom:6px">${catBadge(e.category)}${cbadge(e.status)}
+        ${cfl ? `<span class="badge b-cfl">⚠ 矛盾${cfl}</span>` : ""}
+        ${e.archived ? `<span class="badge">アーカイブ</span>` : ""}</div>
+      <div style="font-weight:600;line-height:1.5">${esc(e.title)}</div>
+      <div class="muted clamp2" style="font-size:11px;margin-top:4px">${esc(e.body)}</div>
+    </button>`;
+}
+
 function pageCanon(focus) {
   ensureCanon();
   const sel = findCanon(focus);
@@ -537,11 +549,17 @@ function pageCanon(focus) {
     (state.cStatus === "すべて" ? (state.showArchived || !e.archived) : e.status === state.cStatus) &&
     (!state.cQ || [e.title, e.body, (e.tags || []).join(" ")].join(" ").includes(state.cQ)));
 
-  return `
-    <div class="phead"><div><h1 class="serif">Canon</h1>
-      <div class="sub">正典データベース — Single Source of Truth（全${db.canon.length}件 / 表示${list.length}件）</div></div>
+  /* モバイル: 選択時は詳細のみのスタック遷移（#canon に戻る） */
+  if (isMobileView() && sel) {
+    return `
+    <div class="phead"><div>
+      <a class="plain muted" href="#canon" style="font-size:12px">← Canon 一覧へ</a>
+      <h1 class="serif" style="margin-top:6px;font-size:18px">Canon</h1></div>
       <button class="btn primary" onclick="addCanon()">＋ エントリ追加</button></div>
+    ${canonDetail(sel)}`;
+  }
 
+  const filters = `
     <div class="row" style="flex-wrap:wrap;margin-bottom:10px;gap:8px">
       <select style="max-width:170px" onchange="state.cCat=this.value;render(true)">
         ${["すべて", ...CATS].map((c) => `<option ${state.cCat === c ? "selected" : ""}>${c}</option>`).join("")}
@@ -558,31 +576,31 @@ function pageCanon(focus) {
       <button class="btn sm" onclick="downloadBible()">BIBLEをファイル保存</button>
       <label class="btn sm" style="margin:0;display:inline-block;letter-spacing:0">seed.json読込<input type="file" accept=".json" style="display:none" onchange="importSeedFile(this)"></label>
       <span class="muted" style="font-size:10px">全データのJSONバックアップは AI Export ページ</span>
-    </div>
+    </div>`;
 
-    <div class="grid2">
-      <div class="stack">
-        ${list.map((e) => {
-          const cfl = unresolvedConflictsOf(e.id).length;
-          return `
-          <button class="list-item ${sel && sel.id === e.id ? "sel card" : ""}" onclick="go('canon','${e.id}')">
-            <div class="row" style="flex-wrap:wrap;margin-bottom:6px">${catBadge(e.category)}${cbadge(e.status)}
-              ${cfl ? `<span class="badge b-cfl">⚠ 矛盾${cfl}</span>` : ""}
-              ${e.archived ? `<span class="badge">アーカイブ</span>` : ""}</div>
-            <div style="font-weight:600;line-height:1.5">${esc(e.title)}</div>
-            <div class="muted clamp2" style="font-size:11px;margin-top:4px">${esc(e.body)}</div>
-          </button>`;
-        }).join("") || '<p class="muted">該当なし</p>'}
+  const zero = db.canon.length === 0 ? `
+    <div class="card" style="padding:32px 20px;text-align:center">
+      <div class="muted" style="font-size:12px;line-height:2;margin-bottom:14px">正典はまだ白紙です。最初の一本を灯しましょう。</div>
+      <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+        <button class="btn sm primary" onclick="go('interview')">Interview で最初の質問に答える</button>
+        <button class="btn sm" onclick="go('intake')">Intake から書き溜める</button>
       </div>
-      <div>${sel ? canonDetail(sel) : `<div class="card" style="padding:32px 20px;text-align:center">
-        ${db.canon.length === 0 ? `
-          <div class="muted" style="font-size:12px;line-height:2;margin-bottom:14px">正典はまだ白紙です。最初の一本を灯しましょう。</div>
-          <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
-            <button class="btn sm primary" onclick="go('interview')">Interview で最初の質問に答える</button>
-            <button class="btn sm" onclick="go('intake')">Intake から書き溜める</button>
-          </div>`
-        : '<span class="muted">エントリを選択すると詳細が表示されます</span>'}
-      </div>`}</div>
+    </div>` : "";
+
+  const head = `
+    <div class="phead"><div><h1 class="serif">Canon</h1>
+      <div class="sub">正典データベース — Single Source of Truth（全${db.canon.length}件 / 表示${list.length}件）</div></div>
+      <button class="btn primary" onclick="addCanon()">＋ エントリ追加</button></div>`;
+
+  const items = list.map((e) => canonListItem(e, sel && sel.id)).join("") || '<p class="muted">該当なし</p>';
+
+  /* 選択なし: 一覧を全幅で（「選択待ち」プレースホルダーカードは廃止）
+     選択あり（デスクトップ）: 2ペイン（左=一覧 / 右=詳細） */
+  if (!sel) return head + filters + (zero || `<div class="canon-list">${items}</div>`);
+  return head + filters + `
+    <div class="grid2">
+      <div class="stack">${items}</div>
+      <div>${canonDetail(sel)}</div>
     </div>`;
 }
 
@@ -750,10 +768,42 @@ function fileConflict(id) {
    4. 矛盾管理ビュー
    ================================================================== */
 
+/* ---------- 自動抽出の矛盾候補（Dashboard と同じ抽出ロジック。データレイヤ統合） ---------- */
+function autoConflictCandidates() {
+  ensureCanon();
+  const all = [
+    ...(db.characters || []).map((x) => ({ kind: "キャラ", kindKey: "characters", page: "characters", id: x.id, title: x.name, note: x.notes })),
+    ...(db.story || []).map((x) => ({ kind: "物語", kindKey: "story", page: "story", id: x.id, title: x.title, note: x.notes })),
+    ...(db.ideas || []).map((x) => ({ kind: "アイデア", kindKey: "ideas", page: "ideas", id: x.id, title: x.title, note: x.reason })),
+    ...(db.tasks || []).map((x) => ({ kind: "タスク", kindKey: "tasks", page: "tasks", id: x.id, title: x.title, note: x.description })),
+  ];
+  return all.filter((x) => /整合|矛盾|重複しない|両立/.test(x.note || "")
+    && !db.conflicts.some((c) => c.srcId === x.id));
+}
+
+function registerAutoConflict(kindKey, id) {
+  ensureCanon();
+  const x = (db[kindKey] || []).find((i) => i.id === id);
+  if (!x) return;
+  const title = x.name || x.title || "（無題）";
+  const note = x.notes || x.reason || x.description || "";
+  const migId = "can-mig-" + id;
+  const entryIds = db.canon.some((e) => e.id === migId) ? [migId] : [];
+  const c = {
+    id: newId("cfl"), title: `整合チェック: ${title}`, description: note,
+    entryIds, status: "未解決", resolution: null, createdAt: nowISO(),
+    srcId: id, origin: "auto",
+  };
+  db.conflicts.unshift(c);
+  save();
+  go("conflicts", c.id);
+}
+
 function pageConflicts(focus) {
   ensureCanon();
   const open = db.conflicts.filter((c) => c.status === "未解決");
   const done = db.conflicts.filter((c) => c.status === "解決済み");
+  const cands = autoConflictCandidates();
   const sel = db.conflicts.find((c) => c.id === focus);
 
   const listItem = (c) => `
@@ -765,12 +815,29 @@ function pageConflicts(focus) {
 
   return `
     <div class="phead"><div><h1 class="serif">Conflicts</h1>
-      <div class="sub">矛盾管理 — 未解決 ${open.length}件 / 解決済み ${done.length}件。裁定するまで消えません。</div></div></div>
+      <div class="sub">矛盾管理 — 未解決 ${open.length}件 / 候補 ${cands.length}件 / 解決済み ${done.length}件。裁定するまで消えません。</div></div></div>
 
     ${sel ? conflictDetail(sel) : ""}
 
     <div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin:18px 0 12px">未解決</div>
     <div class="stack">${open.map(listItem).join("") || '<p class="muted" style="font-size:12px">未解決の矛盾はありません。</p>'}</div>
+
+    ${cands.length ? `
+    <div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin:22px 0 12px">
+      候補（制作メモからの自動抽出） <span style="color:var(--gold)">${cands.length}</span></div>
+    <p class="muted" style="font-size:11px;line-height:1.8;margin-bottom:12px">
+      メモに「整合・矛盾・両立」などの言葉を含む項目です。正式に登録すると、裁定されるまで未解決として残ります。</p>
+    <div class="stack">
+      ${cands.map((c) => `
+        <div class="list-item" style="cursor:default">
+          <div class="row" style="flex-wrap:wrap;margin-bottom:4px"><span class="badge">${esc(c.kind)}</span>
+            <a class="plain" href="#${c.page}/${c.id}" style="font-weight:600">${esc(c.title)}</a></div>
+          <div class="muted clamp2" style="font-size:11px">${esc(c.note)}</div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn sm" onclick="registerAutoConflict('${c.kindKey}','${c.id}')">正式に矛盾として登録</button>
+          </div>
+        </div>`).join("")}
+    </div>` : ""}
 
     ${done.length ? `
     <details style="margin-top:20px">
@@ -998,10 +1065,14 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     border-radius:8px; padding:8px 12px; font-size:12px; margin-bottom:12px; cursor:pointer; }
   details > summary { list-style:none; }
   details > summary::-webkit-details-marker { display:none; }
-  details > summary::before { content:"▸ "; }
+  details > summary::before { content:"▸ "; color:var(--gold); }
   details[open] > summary::before { content:"▾ "; }
+  details.acc[open] > summary { color:var(--ink); box-shadow:inset 0 -1px 0 rgba(201,168,106,.22); }
+  .canon-list { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  .idea-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
   @media (max-width:900px) {
     .cfl-grid { grid-template-columns:1fr; }
+    .canon-list, .idea-grid { grid-template-columns:1fr; }
     nav { flex-wrap:wrap; }
     nav a { flex:1 1 19%; min-width:0; }
     textarea.big { min-height:180px; font-size:16px; } /* iOSズーム防止に16px */
