@@ -449,6 +449,42 @@ function logActivity(type) {
 
 function fmtUSD(v) { return "$" + (Math.round(v * 10000) / 10000).toFixed(4).replace(/0+$/, "").replace(/\.$/, ""); }
 
+/* ---------- 手動アドバイザー（ルールベース。APIキー不要のフォールバック） ---------- */
+function manualAdvisorState() {
+  ensureCanon();
+  const itk = db.intake.filter((i) => i.status === "未整理").length;
+  const qh = db.questions.filter((q) => q.status === "未回答" && q.priority === "高").length;
+  const cfl = db.conflicts.filter((c) => c.status === "未解決").length;
+  const und = db.canon.filter((e) => !e.archived && e.status === "未決").length;
+  const cands = [
+    { n: itk, act: `未整理が${itk}件溜まっています。3つだけ Canon 化しませんか？`, link: "intake", label: "Intake へ" },
+    { n: qh, act: `高優先度の問いが${qh}件、答えを待っています。今日の一問からどうぞ。`, link: "interview", label: "Interview へ" },
+    { n: cfl, act: `未解決の矛盾が${cfl}件。ひとつ裁定すれば、洞窟が少し静かになります。`, link: "conflicts", label: "Conflicts へ" },
+    { n: und, act: `未決のエントリが${und}件。ひとつ決めれば、煙がひとつ炎になります。`, link: "canon", label: "Canon へ" },
+  ].filter((c) => c.n > 0).sort((a, b) => b.n - a.n);
+
+  let milestone = "";
+  if (typeof v1Progress === "function") {
+    try {
+      const p = v1Progress();
+      const tent = db.canon.filter((e) => !e.archived && e.status === "仮").length;
+      if (p.pct >= 100) milestone = "v1.0 昇格監査を実行できます（Dashboard の洞窟から）。";
+      else if (tent > 0) milestone = `仮エントリが${tent}件。正式化を進めれば v1.0 監査に近づきます（現在 ${p.pct}%）。`;
+      else if (p.pct > 0) milestone = `BIBLE v1.0 まで ${p.pct}%。`;
+    } catch (e) { /* noop */ }
+  }
+  return { cands, milestone };
+}
+
+function manualAdviceItems(max) {
+  const { cands, milestone } = manualAdvisorState();
+  return {
+    items: cands.slice(0, max || 3).map((c) =>
+      `<div style="font-size:12px;line-height:1.8">${esc(c.act)} <a class="plain" href="#${c.link}" style="color:#93b4f5">${esc(c.label)} →</a></div>`),
+    milestone,
+  };
+}
+
 function advisorDashboardBlock() {
   const ai = ensureAI();
   const key = localStorage.getItem(AI_KEY_STORAGE);
@@ -457,15 +493,18 @@ function advisorDashboardBlock() {
   const budget = Number(ai.settings.budgetUSD) || 0;
   const sel = key ? selectModel("light") : null;
 
-  /* APIキー未設定時は1行のミニカードのみ（Dashboardを圧迫しない） */
+  /* APIキー未設定時: ルールベースの手動アドバイザー（静かに、1件だけ提案） */
   if (!key) {
+    const { items, milestone } = manualAdviceItems(1);
     return `
     <div class="card" style="padding:10px 14px;margin-bottom:12px">
       <div class="row" style="gap:8px;flex-wrap:wrap">
-        <span class="k serif" style="font-size:11px;color:var(--dim);letter-spacing:.15em">AI アドバイザー</span>
-        <span class="muted" style="font-size:10px">APIキー未設定（なくても全機能が使えます）</span>
-        <a class="plain" href="#ai" style="margin-left:auto;font-size:11px;color:#93b4f5">AI管理へ →</a>
+        <span class="k serif" style="font-size:11px;color:var(--dim);letter-spacing:.15em">次の一手</span>
+        <a class="plain" href="#ai" style="margin-left:auto;font-size:10px;color:var(--dim)">AI管理 →</a>
       </div>
+      ${items.length ? `<div style="margin-top:6px">${items.join("")}</div>`
+        : `<div class="muted" style="font-size:11px;margin-top:6px">未整理も未決も矛盾もありません。静かな夜です。</div>`}
+      ${milestone ? `<div class="muted" style="font-size:10px;margin-top:4px">${esc(milestone)}</div>` : ""}
     </div>`;
   }
 
@@ -532,7 +571,18 @@ function pageAI() {
       <div class="sub">AIアドバイザーとモデルセレクターの管理</div></div>
       <button class="btn primary" onclick="advisorAsk()">アドバイスを求める</button></div>
 
-    ${!key ? `<div class="card" style="padding:18px;margin-bottom:18px"><p class="muted" style="font-size:12px">APIキーが未設定です。Interview ページの「API設定」で登録すると、モデル自動検出とアドバイザーが有効になります。キーがなくても他の機能はすべて動作します。</p></div>` : ""}
+    ${!key ? (() => {
+      const { items, milestone } = manualAdviceItems(3);
+      return `
+      <div class="card" style="padding:18px;margin-bottom:18px">
+        <div class="k serif" style="font-size:12px;color:var(--dim);letter-spacing:.15em;margin-bottom:10px">手動アドバイザー（ルールベース）</div>
+        ${items.length ? items.join("") : '<p class="muted" style="font-size:12px">未整理・未決・未解決はありません。静かな夜です。</p>'}
+        ${milestone ? `<div class="muted" style="font-size:11px;margin-top:8px">${esc(milestone)}</div>` : ""}
+        <p class="muted" style="font-size:11px;line-height:1.8;margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
+          APIキーが未設定のため、ルールベースの提案を表示しています。Interview ページの「API設定」で登録すると
+          AI アドバイザーとモデル自動検出が有効になります（キーがなくても全機能が使えます）。</p>
+      </div>`;
+    })() : ""}
 
     ${key ? `
     <div class="card" style="padding:18px;margin-bottom:18px">

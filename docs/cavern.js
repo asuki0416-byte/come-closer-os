@@ -155,6 +155,12 @@ function caveBlock() {
       title="${esc(e.title)}（${esc(e.status)}）" onclick="go('canon','${e.id}')">${flame}<span class="wick"></span></button>`;
   }).join("");
 
+  /* 未整理の素材（Intake）= まだ形にならない蝋の小片。書き込むと洞窟に現れ、Canon化で蝋燭になる */
+  const rawN = db.intake ? db.intake.filter((i) => i.status === "未整理").length : 0;
+  const stubs = Array.from({ length: Math.min(rawN, 12) }, () =>
+    `<button class="candle stub" style="height:13px" title="未整理の素材（Intake）— Canon化すると蝋燭になる"
+      onclick="go('intake')"><span class="wick"></span></button>`).join("");
+
   const bg = `radial-gradient(ellipse 75% 95% at 50% 105%, rgba(201,168,106,${(0.05 + glow * 0.17).toFixed(3)}), rgba(7,7,12,0) 72%),`
     + `radial-gradient(ellipse 110% 90% at 50% -10%, rgba(27,42,82,.22), transparent), #050409`;
 
@@ -162,7 +168,7 @@ function caveBlock() {
     <div class="card" style="margin-bottom:12px;overflow:hidden">
       <div class="row" style="padding:12px 14px 0;flex-wrap:wrap;gap:8px">
         <span class="serif" style="font-size:12px;letter-spacing:.2em;color:var(--dim)">蝋燭の洞窟</span>
-        <span class="muted" style="font-size:10px">正式${cnt["正式"]} ・ 仮${cnt["仮"]} ・ 未点火${cnt["アイデア"]} ・ 煙${cnt["未決"]}${outside ? ` ／ 洞窟の外 ${outside}` : ""}</span>
+        <span class="muted" style="font-size:10px">正式${cnt["正式"]} ・ 仮${cnt["仮"]} ・ 未点火${cnt["アイデア"]} ・ 煙${cnt["未決"]}${rawN ? ` ・ 素材${rawN}` : ""}${outside ? ` ／ 洞窟の外 ${outside}` : ""}</span>
         <span style="margin-left:auto"></span>
         <button class="btn sm" onclick="typeof startDive==='function'?startDive():alert('読み込み中です')">潜る</button>
         <button class="btn sm" onclick="openWbSettings()">設定</button>
@@ -171,6 +177,7 @@ function caveBlock() {
         ${candles || `<span class="muted" style="font-size:12px;align-self:center;margin:20px auto;text-align:center">まだ蝋燭がない。
           <button class="chip" onclick="go('interview')">Interview</button> か <button class="chip" onclick="go('intake')">Intake</button> から最初の一本を灯しに行こう。</span>`}
         ${entries.length > CAVE_MAX ? `<span class="muted" style="font-size:10px;align-self:flex-end;flex-shrink:0">…他 ${entries.length - CAVE_MAX} 本</span>` : ""}
+        ${stubs}
       </div>
       ${v1GaugeHTML()}
     </div>`;
@@ -291,6 +298,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     border-radius:3px 3px 2px 2px; align-self:flex-end;
     box-shadow:inset 0 -3px 6px rgba(0,0,0,.4); }
   .candle:hover { filter:brightness(1.25); }
+  .candle.stub { width:7px; opacity:.5; margin-left:2px;
+    background:linear-gradient(180deg, #7d7668, #4d4940 80%, #3c3933); }
   .wick { position:absolute; top:-4px; left:50%; transform:translateX(-50%);
     width:2px; height:5px; background:#3a3630; border-radius:1px; }
   .flame { position:absolute; top:-14px; left:50%; transform:translateX(-50%); width:8px; height:12px;
