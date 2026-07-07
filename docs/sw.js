@@ -1,5 +1,5 @@
 /* COME CLOSER OS — Service Worker */
-const CACHE = "cc-os-v8";
+const CACHE = "cc-os-v9";
 const ASSETS = [
   "./",
   "./index.html",
