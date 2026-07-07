@@ -1,6 +1,7 @@
 /* COME CLOSER OS — 習慣化の仕掛け (habits.js)  Phase 2
    docs/ (PWA) と standalone/ で共通。vault.js の後に読み込むこと。
-   - 今日の一問: 1日1回、未回答質問から優先度加重ランダムで1問提示（答える/別の質問/今日はスキップ）
+   - 今日の一問: Dashboard hero のインラインカードとして1日1問（答える/別の質問/今日はスキップ）。
+     答えた/スキップした日は静かに折り畳まれる。モーダルは廃止（全ページを覆う不具合の根絶）。
    - ストリーク: 創作操作（回答・編集・自由記述・矛盾裁定など）をした日を砂時計と共に表示。
      途切れても責めない。最長記録とカレンダー（火のドット）付き。
    - クイックキャプチャ: 全画面共通の（＋）→ 書いて保存で未整理ボックスへ。3タップ以内。 */
@@ -18,10 +19,13 @@ function currentStreak() {
   return n;
 }
 
+let _streakFlash = false; // その日最初の創作操作でストリーク帯を一瞬明るくする（0.2s）
 function recordCreativeDay() {
   const wb = ensureWB();
   const d = wbLocalDate();
+  const first = !wb.days[d];
   wb.days[d] = (wb.days[d] || 0) + 1;
+  if (first) _streakFlash = true;
   const cur = currentStreak();
   if (cur > wb.bestStreak) wb.bestStreak = cur;
 }
@@ -60,19 +64,29 @@ function streakCalendarHTML() {
   </div>`;
 }
 
+function todayDiveMin() {
+  const wb = ensureWB();
+  const today = wbLocalDate();
+  return (wb.sessions || [])
+    .filter((s) => s && s.ts && wbLocalDate(new Date(s.ts)) === today)
+    .reduce((n, s) => n + (Number(s.min) || 0), 0);
+}
+
 function streakBlock() {
   const wb = ensureWB();
   const cur = currentStreak();
   const todayActive = !!wb.days[wbLocalDate()];
+  const dived = todayDiveMin();
   const line = cur > 0
     ? (todayActive ? `今日も灯した。<span style="color:var(--gold)">連続 ${cur} 日</span>`
                    : `<span style="color:var(--gold)">連続 ${cur} 日</span> — 今日はまだ灯していない`)
     : `灯は絶えても、蝋は残っている。また潜ればいい。`;
   return `
-    <div class="card" style="padding:10px 14px;margin-bottom:12px">
+    <div class="card streak-card" style="padding:10px 14px;margin-bottom:12px">
       <div class="row" style="flex-wrap:wrap;gap:10px">
         ${HOURGLASS_SVG}
         <span style="font-size:12px">${line}</span>
+        ${dived ? `<span class="badge b-回答済み" title="本日の潜行時間">本日の潜行 ${dived}分</span>` : ""}
         <span class="muted" style="margin-left:auto;font-size:10px">最長 ${Math.max(wb.bestStreak, cur)} 日</span>
       </div>
       <details style="margin-top:6px">
@@ -97,7 +111,48 @@ function dailyPickStable() {
   return q;
 }
 
+function dailyAnsweredToday() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("cc-daily-pick") || "null");
+    if (!saved || saved.d !== wbLocalDate()) return false;
+    return db.questions.some((q) => q.id === saved.id && q.status === "回答済み");
+  } catch (e) { return false; }
+}
+function dailySkippedToday() {
+  try { return localStorage.getItem("cc-daily-skip") === wbLocalDate(); } catch (e) { return false; }
+}
+function dailySkipToday() {
+  try { localStorage.setItem("cc-daily-skip", wbLocalDate()); } catch (e) { /* noop */ }
+  render(true);
+}
+function dailyUnskip() {
+  try { localStorage.removeItem("cc-daily-skip"); } catch (e) { /* noop */ }
+  render(true);
+}
+
+/* 今日の一問 — モーダルではなく Dashboard hero のインラインカード。
+   答えた/スキップした日は静かに折り畳まれる。 */
 function dailyHeroBlock() {
+  ensureCanon();
+  if (dailyAnsweredToday()) {
+    return `
+    <div class="card" style="padding:8px 14px;margin-bottom:12px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <span class="serif" style="font-size:10px;letter-spacing:.25em;color:var(--gold)">今日の一問</span>
+        <span class="muted" style="font-size:11px">今日の問いには答えた。灯は継がれている。</span>
+      </div>
+    </div>`;
+  }
+  if (dailySkippedToday()) {
+    return `
+    <div class="card" style="padding:8px 14px;margin-bottom:12px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <span class="serif" style="font-size:10px;letter-spacing:.25em;color:var(--dim)">今日の一問</span>
+        <span class="muted" style="font-size:11px">今日は静かに。また明日。</span>
+        <button class="btn sm" style="margin-left:auto" onclick="dailyUnskip()">やっぱり答える</button>
+      </div>
+    </div>`;
+  }
   const q = dailyPickStable();
   if (!q) return "";
   return `
@@ -107,9 +162,11 @@ function dailyHeroBlock() {
         ${catBadge(q.category)} ${badge(q.priority || "中")}
       </div>
       <div class="serif" style="font-size:14px;line-height:1.7">${esc(q.text)}</div>
-      <div class="row" style="margin-top:10px;gap:10px">
+      ${q.context ? `<p class="muted" style="font-size:11px;line-height:1.8;margin-top:6px">${esc(q.context)}</p>` : ""}
+      <div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap">
         <button class="btn sm primary" onclick="dailyAnswer('${q.id}')">答える</button>
-        <button class="btn sm" onclick="dailyAnother('${q.id}');render(true)">別の質問</button>
+        <button class="btn sm" onclick="dailyAnother('${q.id}')">別の質問</button>
+        <button class="btn sm" style="margin-left:auto" onclick="dailySkipToday()">今日はスキップ</button>
       </div>
     </div>`;
 }
@@ -129,38 +186,15 @@ function pickDailyQ(excludeId) {
   return pool[pool.length - 1];
 }
 
-function dailyCardHTML(q) {
-  return `
-    <div class="card modal" style="max-width:480px">
-      <div class="muted serif" style="font-size:10px;letter-spacing:.3em;margin-bottom:6px">SHINKO-SEIKAI TERMINAL</div>
-      <h2 class="serif" style="font-size:16px;margin-bottom:4px;color:var(--gold)">今日の一問</h2>
-      <p class="muted" style="font-size:11px;margin-bottom:14px">一日一問、灯を継げば充分。</p>
-      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">${catBadge(q.category)} ${badge(q.priority || "中")}</div>
-      <div class="serif" style="font-size:15px;line-height:1.8;margin-bottom:8px">${esc(q.text)}</div>
-      ${q.context ? `<p class="muted" style="font-size:11px;line-height:1.8;margin-bottom:12px">${esc(q.context)}</p>` : ""}
-      <div class="row" style="flex-wrap:wrap;gap:10px;margin-top:14px">
-        <button class="btn primary" onclick="dailyAnswer('${q.id}')">答える</button>
-        <button class="btn" onclick="dailyAnother('${q.id}')">別の質問</button>
-        <button class="btn" onclick="dailyClose()" style="margin-left:auto">今日はスキップ</button>
-      </div>
-    </div>`;
-}
-
-function showDailyModal(q) {
-  const ex = document.getElementById("ccDaily");
-  if (ex) { ex.querySelector(".modal-wrap").innerHTML = dailyCardHTML(q); return; }
-  document.body.insertAdjacentHTML("beforeend", `
-    <div class="modal-bg" id="ccDaily" onclick="if(event.target===this)dailyClose()">
-      <div class="modal-wrap">${dailyCardHTML(q)}</div>
-    </div>`);
-}
-
-function dailyClose() { const m = document.getElementById("ccDaily"); if (m) m.remove(); }
+/* 旧: 全画面モーダル（showDailyModal / maybeShowDaily）は廃止。
+   モーダルはページ遷移後も居座り、他の全要素を覆っていた。
+   今日の一問は dailyHeroBlock（インラインカード）が唯一の出口。 */
+function dailyClose() { const m = document.getElementById("ccDaily"); if (m) m.remove(); } // 後方互換（旧モーダルの残骸掃除）
 function dailyAnother(curId) {
   const q = pickDailyQ(curId);
   if (!q) { if (typeof showToast === "function") showToast("他に未回答の質問がありません"); return; }
   try { localStorage.setItem("cc-daily-pick", JSON.stringify({ d: wbLocalDate(), id: q.id })); } catch (e) { /* noop */ }
-  if (document.getElementById("ccDaily")) showDailyModal(q); // モーダル経由のときだけモーダルを更新
+  render(true);
 }
 function dailyAnswer(qid) {
   state.dailyQid = qid;
@@ -168,16 +202,6 @@ function dailyAnswer(qid) {
   dailyClose();
   go("interview");
   render();
-}
-
-function maybeShowDaily() {
-  try {
-    if (localStorage.getItem("cc-daily-shown") === wbLocalDate()) return;
-    const q = dailyPickStable(); // ヒーローカードと同じ質問を出す
-    if (!q) return;
-    localStorage.setItem("cc-daily-shown", wbLocalDate());
-    showDailyModal(q);
-  } catch (e) { /* noop */ }
 }
 
 /* interviewPool をラップ: 「答える」で選んだ質問を先頭に */
@@ -245,11 +269,13 @@ function updateFabBadge() {
   b.style.display = n > 0 ? "flex" : "none";
 }
 
-/* FAB は #app の外に一度だけ生成（再描画に耐える） */
-(function installFab() {
+/* FAB は #app の外に生成。冪等 + render のたびに存在確認（何があっても復活する） */
+function installFab() {
+  if (document.getElementById("ccFab")) return;
   document.body.insertAdjacentHTML("beforeend",
-    `<button id="ccFab" onclick="openQuick()" aria-label="クイックキャプチャ">＋<span id="ccFabBadge"></span></button>`);
-})();
+    `<button id="ccFab" data-fab onclick="openQuick()" aria-label="クイックキャプチャ">＋<span id="ccFabBadge"></span></button>`);
+}
+installFab();
 
 /* ==================================================================
    登録: ダッシュボードへストリーク差し込み・render後処理・スタイル
@@ -263,7 +289,17 @@ function updateFabBadge() {
   const _render = window.render;
   window.render = function (keepScroll) {
     const r = _render(keepScroll);
+    installFab();      // 消えていたら復活させる
     updateFabBadge();
+    if (_streakFlash) {
+      _streakFlash = false;
+      const fxOk = (typeof fxAllowed !== "function") || fxAllowed();
+      const el = document.querySelector(".streak-card");
+      if (fxOk && el) {
+        el.classList.add("glow");
+        setTimeout(() => { const e2 = document.querySelector(".streak-card"); if (e2) e2.classList.remove("glow"); }, 300);
+      }
+    }
     return r;
   };
 })();
@@ -279,6 +315,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     align-items:center; justify-content:center; padding:0 4px; }
   body.diving #ccFab { display:none; }
   @media (max-width:900px) { #ccFab { bottom:calc(20px + env(safe-area-inset-bottom)); right:14px; } }
+  .streak-card { transition:box-shadow .2s ease, border-color .2s ease; }
+  .streak-card.glow { border-color:rgba(201,168,106,.65);
+    box-shadow:0 0 16px rgba(201,168,106,.3), inset 0 1px 0 rgba(201,168,106,.2); }
+  @media (prefers-reduced-motion: reduce) { .streak-card { transition:none; } }
   .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; max-width:340px; }
   .cal-head { font-size:9px; color:var(--dim); text-align:center; letter-spacing:.1em; }
   .cal-cell { position:relative; height:30px; border-radius:6px; background:rgba(19,22,41,.5);
@@ -294,4 +334,3 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 
 render();
-setTimeout(maybeShowDaily, 1200);
