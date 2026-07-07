@@ -2,7 +2,8 @@
    docs/ (PWA) と standalone/ で共通。advisor.js の後に読み込むこと。
    - 自動スナップショット: 保存のたびに IndexedDB へ世代保存（最大5世代・2秒デバウンス）
    - 破損検知: 起動時に localStorage の構造を検証し、異常があればスナップショットからの復元を提案
-   - バックアップバナー: 最終エクスポートから7日経過+データ変更ありで起動時に表示。ワンタップでJSON保存
+   - バックアップバナー: 最終エクスポートから7日経過+データ変更ありで Dashboard / AI Export のみに表示。
+     初回は使用開始から7日 or 100件超まで沈黙。非-非難トーン。他ページはヘッダーの小さな灯で知らせる
    - ファイル名: comecloser_backup_YYYY-MM-DD_NNentries.json（NN = 正典エントリ数）
    会員用端末の体裁: 正本（BIBLE）の保全は会の務め。10年運用のIPの土台。 */
 "use strict";
@@ -192,52 +193,81 @@ function backupNow() {
 
 function needBackup() {
   const wb = ensureWB();
+  if (!wb.backup.firstSeenAt) wb.backup.firstSeenAt = Date.now(); // 次回 save() で永続化
   const changed = (db._ts || 0) > (wb.backup.lastExportDbTs || 0);
   if (!changed && wb.backup.lastExportAt) return false;
   if (!db._ts && !wb.backup.lastExportAt) return false; // まっさらなシード状態
-  const last = wb.backup.lastExportAt || 0;
-  return Date.now() - last > 7 * 864e5;
+  if (!wb.backup.lastExportAt) {
+    /* 初回: 使い始めから7日経つか、データが大きく育つ（100件超）までは声をかけない。
+       まだ育てている最中の人を、責める理由はない。 */
+    ensureCanon();
+    const grown = (db.canon.length + db.intake.length + db.questions.length) >= 100;
+    if (!grown && Date.now() - wb.backup.firstSeenAt < 7 * 864e5) return false;
+    return true;
+  }
+  return Date.now() - wb.backup.lastExportAt > 7 * 864e5;
 }
 
-function snoozeBackup() {
-  try { localStorage.setItem("cc-backup-snooze", wbLocalDate()); } catch (e) { /* noop */ }
+function backupSnoozed() {
+  try {
+    if (Number(localStorage.getItem("cc-backup-snooze-until") || 0) > Date.now()) return true;
+    if (localStorage.getItem("cc-backup-snooze") === wbLocalDate()) return true; // 旧キー互換
+  } catch (e) { /* noop */ }
+  return false;
+}
+
+function snoozeBackup(days) {
+  try { localStorage.setItem("cc-backup-snooze-until", String(Date.now() + (days || 1) * 864e5)); } catch (e) { /* noop */ }
   render(true);
 }
 
 function backupBannerHTML() {
-  if (!needBackup()) return "";
-  try { if (localStorage.getItem("cc-backup-snooze") === wbLocalDate()) return ""; } catch (e) { /* noop */ }
+  if (!needBackup() || backupSnoozed()) return "";
   const wb = ensureWB();
   const lastTxt = wb.backup.lastExportAt
-    ? `最終バックアップは ${wbLocalDate(new Date(wb.backup.lastExportAt))}。`
-    : "まだ一度もバックアップされていません。";
+    ? `（前回の写しは ${wbLocalDate(new Date(wb.backup.lastExportAt))}）`
+    : "";
   return `
-    <div class="card" style="padding:14px 16px;margin-bottom:18px;border-color:rgba(201,168,106,.55)">
+    <div class="card" style="padding:12px 16px;margin-bottom:16px;border-color:rgba(201,168,106,.4)">
       <div class="row" style="flex-wrap:wrap;gap:10px">
         <div style="font-size:12px;line-height:1.7">
-          <span style="color:var(--gold)" class="serif">正本の保全 —</span>
-          バックアップを取りましょう。${lastTxt} 正本に未保全の変更があります。
+          <span style="color:var(--gold)" class="serif">灯の写し —</span>
+          バックアップの季節です。今の灯を映しに来てください。${lastTxt}
         </div>
         <span style="margin-left:auto"></span>
         <button class="btn sm primary" onclick="backupNow()">今すぐJSONバックアップ</button>
-        <button class="btn sm" onclick="snoozeBackup()">今日は閉じる</button>
+        <button class="btn sm" onclick="snoozeBackup(1)">今日は閉じる</button>
+        <button class="btn sm" onclick="snoozeBackup(7)">1週間後にまた声をかけて</button>
       </div>
     </div>`;
 }
 
-/* render をラップしてバナーを <main> 先頭に注入 */
+/* render をラップ: バナーは Dashboard / AI Export のみ。
+   他ページはヘッダーの控えめな灯（ドット）で知らせるに留める。 */
 (function wrapRenderForVault() {
   const _render = window.render;
   window.render = function (keepScroll) {
     const r = _render(keepScroll);
-    const html = backupBannerHTML();
-    if (html) {
+    const page = parseHash().page;
+    const need = needBackup() && !backupSnoozed();
+    if (need && (page === "dashboard" || page === "export")) {
       const main = document.querySelector("main");
-      if (main) main.insertAdjacentHTML("afterbegin", html);
+      if (main) main.insertAdjacentHTML("afterbegin", backupBannerHTML());
+    } else if (need) {
+      const t = document.querySelector(".mhead .mtitle");
+      if (t && !document.getElementById("bkDot")) {
+        t.insertAdjacentHTML("beforeend",
+          `<a id="bkDot" href="#export" title="バックアップの季節です" aria-label="バックアップの季節です"></a>`);
+      }
     }
     return r;
   };
 })();
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #bkDot { width:6px; height:6px; border-radius:50%; display:inline-block; margin-left:7px;
+    background:var(--gold); box-shadow:0 0 6px rgba(201,168,106,.85); }
+</style>`);
 
 /* AI Export の JSON ダウンロードもバックアップとして記録 */
 (function wrapDownloadExport() {
