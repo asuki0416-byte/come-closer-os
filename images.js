@@ -546,12 +546,17 @@ function imgCard(m) {
       <img class="img-thumb" data-ccimg="${m.id}" alt="${esc(m.title)}"
         src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
       <div class="img-meta">
-        <div class="img-title">${esc(m.title || "無題")}</div>
-        <div class="row" style="flex-wrap:wrap;gap:4px;margin-top:5px">
-          <span class="badge b-imgcat">${esc(m.category)}</span>${badge(m.status)}
+        <div class="row" style="gap:6px;flex-wrap:nowrap">
+          <span class="img-dot d-${esc(m.status)}" title="${esc(m.status)}"></span>
+          <div class="img-title">${esc(m.title || "無題")}</div>
         </div>
-        ${charNames.length ? `<div class="muted" style="font-size:10px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(charNames.join("、"))}</div>` : ""}
-        <div class="muted" style="font-size:9px;margin-top:4px;letter-spacing:.05em">${esc((m.createdAt || "").slice(0, 10))}</div>
+        <div class="row" style="flex-wrap:wrap;gap:4px;margin-top:5px">
+          <span class="badge b-imgcat">${esc(m.category)}</span><span class="img-extra">${badge(m.status)}</span>
+        </div>
+        <div class="img-extra">
+          ${charNames.length ? `<div class="muted" style="font-size:10px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(charNames.join("、"))}</div>` : ""}
+          <div class="muted" style="font-size:9px;margin-top:4px;letter-spacing:.05em">${esc((m.createdAt || "").slice(0, 10))}</div>
+        </div>
       </div>
     </a>`;
 }
@@ -766,9 +771,21 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .img-title { font-size:12px; font-weight:600; line-height:1.4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .img-drop { border:1px dashed var(--line); border-radius:12px; padding:16px 14px; text-align:center; color:var(--dim); font-size:11px; line-height:1.7; }
   .img-drop.over { border-color:var(--gold); color:var(--gold); background:rgba(201,168,106,.05); }
+  .img-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; background:var(--dim); }
+  .img-dot.d-採用 { background:#93b4f5; box-shadow:0 0 4px rgba(147,180,245,.6); }
+  .img-dot.d-保留 { background:var(--gold); }
+  .img-dot.d-没 { background:var(--ember); }
+  .img-dot.d-最終版 { background:#6ee7b7; box-shadow:0 0 4px rgba(110,231,183,.6); }
+  .img-dot.d-参考 { background:var(--dim); }
   @media (max-width:900px) {
+    /* モバイル: 2列・正方サムネ・タイトル1行+カテゴリバッジ+ステータスドットの高密度表示 */
     .img-grid { grid-template-columns:repeat(2,1fr) !important; gap:10px; }
     .img-grid-mini { grid-template-columns:repeat(2,1fr) !important; }
+    .img-thumb { aspect-ratio:1/1; }
+    .img-meta { padding:6px 8px 8px; }
+    .img-title { font-size:11px; }
+    .img-extra { display:none; }
+    .img-drop { padding:10px 12px; font-size:10px; }
   }
 </style>`);
 
